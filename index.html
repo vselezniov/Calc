@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<!--
+  ОДИННАДЦАТЕРИЧНЫЙ КАЛЬКУЛЯТОР С КОМПЛЕКСНЫМИ ЧИСЛАМИ И УЧЕБНИКОМ
+  index.html — скелет (дисплей, верхняя панель, клавиатура и диалоги <dialog>).
+  style.css  — палитра, сетки grid (6×4 портрет, 6×4 и 10×4 ландшафт), объём клавиш.
+  js/*.js    — точные дроби BigInt, комплексные пары {re, im}, глифы 0..10, парсер и логика.
+-->
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Одиннадцатеричный калькулятор</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="calculator">
+    <section class="display" id="display" aria-label="Дисплей">
+      <div class="display-top" id="display-top">
+        <button type="button" class="status" id="status" title="Сменить угол (440° / РАД)"></button>
+        <span class="mem-badge" id="mem-badge" hidden>· M</span>
+        <button type="button" class="status" id="stat-badge" hidden title="Посмотреть или поправить выборку Σ"></button>
+        <button type="button" class="top-pill" id="const-btn" title="Константы (K)" aria-label="Открыть константы">K</button>
+        <button type="button" class="top-pill" id="help-btn" title="Учебник (?)" aria-label="Открыть учебник">?</button>
+      </div>
+      <div class="expression" id="expression"></div>
+      <div class="main-display" id="main-display" title="Нажмите: скопировать или вставить число или выражение">0</div>
+      <div class="decimal-hint" id="decimal-hint" title="Нажмите: кратко / подробно / скрыть">= 0</div>
+    </section>
+    <section class="keypad" id="keypad" aria-label="Клавиатура"></section>
+  </main>
+
+  <dialog class="dialog-box" id="const-dialog" aria-labelledby="const-title">
+    <header class="dlg-head">
+      <div>
+        <h2 id="const-title">Константы (K)</h2>
+        <p>Нажмите на константу, чтобы сразу взять её на экран</p>
+      </div>
+      <button type="button" class="dlg-close" id="const-close" aria-label="Закрыть">✕</button>
+    </header>
+    <div class="dlg-body" id="const-body"></div>
+  </dialog>
+
+  <dialog class="dialog-box" id="sheet-dialog" aria-labelledby="sheet-title">
+    <header class="dlg-head">
+      <div>
+        <h2 id="sheet-title"></h2>
+        <p id="sheet-sub"></p>
+      </div>
+      <button type="button" class="dlg-close" id="sheet-close" aria-label="Закрыть">✕</button>
+    </header>
+    <div class="dlg-body" id="sheet-body"></div>
+  </dialog>
+
+  <dialog class="dialog-box" id="manual-dialog" aria-labelledby="manual-title">
+    <header class="dlg-head">
+      <div>
+        <h2 id="manual-title">Учебник калькулятора (система 11)</h2>
+        <p>Начало · Клавиши · Ввод и копирование · Константы</p>
+      </div>
+      <button type="button" class="dlg-close" id="manual-close" aria-label="Закрыть">✕</button>
+    </header>
+    <nav class="dlg-tabs" id="manual-tabs" role="tablist"></nav>
+    <div class="dlg-body" id="manual-body"></div>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

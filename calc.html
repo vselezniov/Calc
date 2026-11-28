@@ -1,0 +1,3889 @@
+<!DOCTYPE html>
+<!--
+  ОДИННАДЦАТЕРИЧНЫЙ КАЛЬКУЛЯТОР С КОМПЛЕКСНЫМИ ЧИСЛАМИ И УЧЕБНИКОМ
+  index.html — скелет (дисплей, верхняя панель, клавиатура и диалоги <dialog>).
+  style.css  — палитра, сетки grid (6×4 портрет, 6×4 и 10×4 ландшафт), объём клавиш.
+  js/*.js    — точные дроби BigInt, комплексные пары {re, im}, глифы 0..10, парсер и логика.
+-->
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Одиннадцатеричный калькулятор</title>
+  <style>
+/* === 1. Палитра === */
+/* --имя задаёт цвет в :root, var(--имя) подставляет его везде */
+:root {
+  --bg: #ece8ff;
+  --panel: #f8f6ff;
+  --key: #fff;
+  --text: #1c1b2e;
+  --sub: #6d6a8a;
+  --op: #e8e2ff;
+  --op-text: #4b32c9;
+  --line: #e3ddf8;
+  --kl: #fff;
+  --ke: #cfc9ec;
+  --kd: #e2defa;
+  --ks: #b3abdc;
+  --ol: #f6f3ff;
+  --oe: #bfb4ec;
+  --od: #d3cbf6;
+  --os: #9d90df;
+  --ss: #3a26a8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14122d;
+    --panel: #1f1d3b;
+    --key: #23213f;
+    --text: #f2f0ff;
+    --sub: #9c98c4;
+    --op: #34296b;
+    --op-text: #cfc4ff;
+    --line: #312c56;
+    --kl: #2f2c52;
+    --ke: #161430;
+    --kd: #1a1833;
+    --ks: #0c0b1c;
+    --ol: #4a3d8a;
+    --oe: #241c4d;
+    --od: #2a2058;
+    --os: #150f33;
+    --ss: #9a8be0;
+  }
+}
+
+/* === 2. Каркас === */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+}
+
+.calculator {
+  width: 100%;
+  max-width: 440px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding:
+    max(10px, env(safe-area-inset-top, 0px))
+    max(10px, env(safe-area-inset-right, 0px))
+    max(10px, env(safe-area-inset-bottom, 0px))
+    max(10px, env(safe-area-inset-left, 0px));
+}
+
+/* === 3. Дисплей и верхняя панель (угол, M, Σ, K, ?) === */
+.display {
+  flex: 1;
+  min-height: 110px;
+  background: var(--panel);
+  border-radius: 24px;
+  padding: 10px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.display-top {
+  align-self: flex-start;
+  margin-bottom: auto;
+  margin-left: -5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.status,
+.top-pill,
+.decimal-hint,
+.main-display,
+.keypad button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.status,
+.top-pill {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.status {
+  background: transparent;
+  padding: 4px 5px;
+  border-radius: 10px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--op-text);
+}
+
+.status[hidden],
+.mem-badge[hidden] {
+  display: none;
+}
+
+.mem-badge {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--op-text);
+  padding: 4px 2px;
+}
+
+.top-pill {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--op);
+  color: var(--op-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status:active,
+.top-pill:active,
+.decimal-hint:active,
+.main-display:active {
+  opacity: 0.7;
+}
+
+.expression,
+.main-display,
+.decimal-hint {
+  width: 100%;
+  text-align: right;
+  white-space: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.expression::-webkit-scrollbar,
+.main-display::-webkit-scrollbar,
+.decimal-hint::-webkit-scrollbar {
+  display: none;
+}
+
+.expression {
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--sub);
+  min-height: 26px;
+  padding: 2px 0;
+  margin-bottom: 4px;
+}
+
+.expression sub,
+.expression sup {
+  font-size: 0.7em;
+  line-height: 0;
+}
+
+.main-display {
+  font-size: 72px;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 0.16em 0 0.04em;
+  cursor: pointer;
+}
+
+.main-display.is-wrapped,
+.expression.is-wrapped {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.decimal-hint {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--sub);
+  margin-top: 4px;
+  cursor: pointer;
+}
+
+.decimal-hint.is-full {
+  white-space: normal;
+  word-break: break-all;
+  max-height: 4.3em;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.decimal-hint.is-muted {
+  opacity: 0.55;
+  font-size: 12px;
+}
+
+/* === 4. Векторные глифы и мнимая единица === */
+.glyph {
+  height: 0.711em;
+  width: 0.53em;
+  margin: 0 0.02em;
+  vertical-align: baseline;
+  overflow: visible;
+}
+
+.keypad button .glyph {
+  font-size: 1.5em;
+}
+
+.glyph-minus {
+  width: 0.46em;
+}
+
+.glyph-dot {
+  width: 0.24em;
+}
+
+.imag-unit {
+  font-style: italic;
+  font-weight: 600;
+  margin-left: 0.04em;
+}
+
+.repeating-overline {
+  display: inline-block;
+  line-height: 0.9;
+  border-top: 0.06em solid currentColor;
+  padding-top: 0.12em;
+}
+
+.decimal-hint .repeating-overline,
+.dialog-box .repeating-overline {
+  border-top: 1.4px solid currentColor;
+  padding-top: 0.06em;
+}
+
+.scientific-exp {
+  font-size: 0.62em;
+  margin-left: 0.14em;
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.scientific-exp sup {
+  font-size: 0.72em;
+  vertical-align: 0.48em;
+  line-height: 0;
+  margin-left: 0.03em;
+}
+
+/* === 5. Клавиатура (портретная сетка 6×4 с grid-template-areas) === */
+/* .keypad button.key-eng побеждает .keypad button и скрывает инженерные клавиши в портрете */
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-areas:
+    "clear lpar rpar backspace"
+    "shift negate floor div"
+    "d8 d9 d10 mul"
+    "d5 d6 d7 sub"
+    "d2 d3 d4 add"
+    "dot d0 d1 eq";
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+[data-area="clear"] { grid-area: clear; }
+[data-area="lpar"] { grid-area: lpar; }
+[data-area="rpar"] { grid-area: rpar; }
+[data-area="backspace"] { grid-area: backspace; }
+[data-area="shift"] { grid-area: shift; }
+[data-area="negate"] { grid-area: negate; }
+[data-area="floor"] { grid-area: floor; }
+[data-area="div"] { grid-area: div; }
+[data-area="d8"] { grid-area: d8; }
+[data-area="d9"] { grid-area: d9; }
+[data-area="d10"] { grid-area: d10; }
+[data-area="mul"] { grid-area: mul; }
+[data-area="d5"] { grid-area: d5; }
+[data-area="d6"] { grid-area: d6; }
+[data-area="d7"] { grid-area: d7; }
+[data-area="sub"] { grid-area: sub; }
+[data-area="d2"] { grid-area: d2; }
+[data-area="d3"] { grid-area: d3; }
+[data-area="d4"] { grid-area: d4; }
+[data-area="add"] { grid-area: add; }
+[data-area="dot"] { grid-area: dot; }
+[data-area="d0"] { grid-area: d0; }
+[data-area="d1"] { grid-area: d1; }
+[data-area="eq"] { grid-area: eq; }
+
+.keypad button {
+  position: relative;
+  border: 0;
+  border-radius: 20px;
+  height: clamp(50px, 8.4dvh, 66px);
+  font: inherit;
+  font-size: 24px;
+  background: var(--key);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--kl), inset 0 -4px 0 var(--ke);
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+}
+
+.keypad button sub {
+  font-size: 0.65em;
+  line-height: 0;
+  vertical-align: -0.22em;
+}
+
+.keypad button sup {
+  font-size: 0.65em;
+  line-height: 0;
+  vertical-align: 0.4em;
+}
+
+.keypad button:active,
+.keypad button.is-down {
+  background: var(--kd);
+  box-shadow: inset 0 4px 0 var(--ks);
+  padding-top: 3px;
+}
+
+.keypad button.key-op {
+  background: var(--op);
+  color: var(--op-text);
+  box-shadow: inset 0 2px 0 var(--ol), inset 0 -4px 0 var(--oe);
+}
+
+.keypad button.key-op:active,
+.keypad button.key-op.is-down {
+  background: var(--od);
+  box-shadow: inset 0 4px 0 var(--os);
+}
+
+.keypad button.key-shift.is-active,
+.keypad button.key-shift.is-active:active,
+.keypad button.key-shift.is-active.is-down {
+  background: var(--op-text);
+  color: var(--key);
+  box-shadow: inset 0 4px 0 var(--ss);
+  padding-top: 3px;
+}
+
+.keypad button.key-equals {
+  background: #4f6bff;
+  color: #fff;
+  box-shadow: inset 0 2px 0 #8095ff, inset 0 -4px 0 #2d3fb8;
+}
+
+.keypad button.key-equals:active,
+.keypad button.key-equals.is-down {
+  background: #3447c9;
+  box-shadow: inset 0 5px 0 #17236f;
+}
+
+.keypad button[data-area="add"] .key-main,
+.keypad button[data-area="sub"] .key-main,
+.keypad button[data-area="mul"] .key-main,
+.keypad button[data-area="div"]:not(.is-sec) .key-main,
+.keypad button[data-area="dot"] .key-main,
+.keypad button.key-equals .key-main {
+  font-size: 1.45em;
+  line-height: 1;
+}
+
+.keypad button[data-area="negate"]:not(.is-sec) .key-main {
+  font-size: 1.2em;
+  line-height: 1;
+}
+
+.keypad button[data-area="negate"].is-sec .key-main {
+  font-size: 1.1em;
+  line-height: 1;
+}
+
+.keypad button[data-area="lpar"] .key-main,
+.keypad button[data-area="rpar"] .key-main,
+.keypad button[data-area="clear"] .key-main,
+.keypad button[data-area="backspace"] .key-main {
+  font-size: 1.2em;
+  line-height: 1;
+}
+
+/* Три размера подписей: знаки действий 1.45em, знаки ± ( ) C ⌫ 1.2em, слова и формулы 1em */
+.keypad button .key-main {
+  white-space: nowrap;
+}
+
+.key-hint {
+  position: absolute;
+  top: 5px;
+  right: 9px;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.74;
+  pointer-events: none;
+}
+
+.key-hint sub,
+.key-hint sup {
+  font-size: 0.75em;
+}
+
+.keypad button.key-clear {
+  color: #e5484d;
+}
+
+.keypad button.key-eng {
+  display: none;
+}
+
+.keypad button.eng-second .key-hint {
+  display: none;
+}
+
+/* === 6. Адаптивность (низкий портрет, ландшафт 6×4 и 10×4) === */
+@media (orientation: portrait) and (max-height: 560px) {
+  .calculator {
+    gap: 6px;
+  }
+  .display {
+    min-height: 90px;
+    padding: 8px 14px;
+    border-radius: 18px;
+  }
+  .keypad {
+    gap: 6px;
+  }
+  .keypad button {
+    height: clamp(36px, 8.6dvh, 50px);
+    border-radius: 14px;
+    font-size: 20px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 400px) {
+  .calculator {
+    max-width: 960px;
+    gap: 8px;
+    padding:
+      max(8px, env(safe-area-inset-top, 0px))
+      max(12px, env(safe-area-inset-right, 0px))
+      max(8px, env(safe-area-inset-bottom, 0px))
+      max(12px, env(safe-area-inset-left, 0px));
+  }
+  .display {
+    min-height: 92px;
+    padding: 6px 16px 8px;
+    border-radius: 20px;
+  }
+  .expression {
+    font-size: 18px;
+    min-height: 18px;
+    margin-bottom: 2px;
+  }
+  .decimal-hint {
+    margin-top: 2px;
+    font-size: 13px;
+  }
+  .decimal-hint.is-full {
+    max-height: 2.9em;
+  }
+  .key-hint {
+    top: 3px;
+    right: 7px;
+    font-size: 11px;
+  }
+  .keypad {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 7px;
+    grid-template-areas:
+      "shift d8 d9 d10 div clear"
+      "lpar d5 d6 d7 mul backspace"
+      "rpar d2 d3 d4 sub negate"
+      "floor dot d0 d1 add eq";
+  }
+  .keypad button {
+    height: clamp(38px, 12.2dvh, 64px);
+    border-radius: 16px;
+    font-size: clamp(18px, 4.8dvh, 24px);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 400px) and (max-height: 420px) {
+  .display {
+    padding: 6px 14px 8px;
+    border-radius: 18px;
+  }
+  .keypad {
+    gap: 6px;
+  }
+  .keypad button {
+    height: clamp(36px, 12.2dvh, 50px);
+    border-radius: 14px;
+    font-size: clamp(17px, 4.6dvh, 22px);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 400px) and (min-height: 600px) {
+  .keypad button {
+    height: clamp(54px, 10.5dvh, 80px);
+    border-radius: 20px;
+    font-size: 24px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 640px) {
+  .keypad {
+    grid-template-columns: repeat(10, 1fr);
+    grid-template-areas:
+      "mr mplus pi re shift d8 d9 d10 div clear"
+      "sin cos tan modz inv d5 d6 d7 mul backspace"
+      "ln log square sqrt floor d2 d3 d4 sub negate"
+      "stat mean std lpar rpar dot d0 d1 add eq";
+  }
+  .keypad button.key-eng {
+    display: flex;
+    font-size: clamp(16px, 4.3dvh, 21px);
+  }
+  .keypad button.key-eng .key-main {
+    padding-top: 6px;
+  }
+  .key-eng .key-hint {
+    font-size: clamp(11px, 2.8dvh, 13px);
+    top: 3px;
+    right: 6px;
+    opacity: 0.78;
+  }
+  .keypad button.eng-second .key-hint {
+    display: block;
+  }
+  [data-area="re"] { grid-area: re; }
+  [data-area="mr"] { grid-area: mr; }
+  [data-area="mplus"] { grid-area: mplus; }
+  [data-area="pi"] { grid-area: pi; }
+  [data-area="sin"] { grid-area: sin; }
+  [data-area="cos"] { grid-area: cos; }
+  [data-area="tan"] { grid-area: tan; }
+  [data-area="modz"] { grid-area: modz; }
+  [data-area="ln"] { grid-area: ln; }
+  [data-area="log"] { grid-area: log; }
+  [data-area="square"] { grid-area: square; }
+  [data-area="sqrt"] { grid-area: sqrt; }
+  [data-area="stat"] { grid-area: stat; }
+  [data-area="mean"] { grid-area: mean; }
+  [data-area="std"] { grid-area: std; }
+  [data-area="inv"] { grid-area: inv; }
+}
+
+/* === 7. Модальные окна === */
+.dialog-box {
+  border: 0;
+  padding: 0;
+  margin: auto;
+  width: min(600px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  border-radius: 24px;
+  background: var(--panel);
+  color: var(--text);
+  overflow: hidden;
+}
+
+.dialog-box::backdrop {
+  background: rgba(16, 14, 38, 0.56);
+}
+
+.dialog-box[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dlg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.dlg-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.dlg-head p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.dlg-close {
+  border: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 12px;
+  background: var(--op);
+  color: var(--op-text);
+  font-size: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dlg-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.dlg-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.dlg-tab {
+  border: 0;
+  border-radius: 12px;
+  padding: 7px 12px;
+  background: var(--key);
+  color: var(--sub);
+  font: 600 13px/1.2 inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dlg-tab[aria-selected="true"] {
+  background: var(--op-text);
+  color: var(--key);
+}
+
+.dlg-body {
+  padding: 14px 18px 20px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.dlg-body h3 {
+  margin: 14px 0 6px;
+  font-size: 15px;
+  color: var(--op-text);
+}
+
+.dlg-body h3:first-child {
+  margin-top: 0;
+}
+
+.dlg-body p {
+  margin: 0 0 10px;
+}
+
+.dlg-body .card {
+  background: var(--key);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin: 10px 0;
+}
+
+.dlg-body .card p:last-child {
+  margin-bottom: 0;
+}
+
+.digit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.digit-card {
+  background: var(--key);
+  border-radius: 14px;
+  padding: 9px 6px;
+  text-align: center;
+}
+
+.digit-card .g {
+  font-size: 30px;
+  line-height: 1.1;
+  margin-bottom: 3px;
+}
+
+.digit-card .m {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.digit-card .n {
+  font-size: 11px;
+  color: var(--sub);
+  margin-top: 2px;
+}
+
+.dlg-body ul {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+}
+
+.dlg-body li {
+  margin-bottom: 6px;
+}
+
+.dlg-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 10px;
+  font-size: 13px;
+}
+
+.dlg-body th,
+.dlg-body td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.dlg-body th {
+  color: var(--sub);
+  font-weight: 600;
+}
+
+.dlg-body kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--op);
+  color: var(--op-text);
+  font: 600 12px/1.3 inherit;
+}
+
+.formula {
+  background: var(--op);
+  color: var(--op-text);
+  padding: 8px 12px;
+  border-radius: 12px;
+  font: 600 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  margin: 6px 0 10px;
+  overflow-x: auto;
+}
+
+.b11 {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 1.08em;
+  font-weight: 600;
+}
+
+.fld {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  margin: 4px 0 8px;
+}
+
+.fld-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.preview-box {
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin: 2px 0 8px;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.row-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+
+.copy-row {
+  align-items: center;
+}
+
+.copy-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 2px;
+  color: var(--sub);
+  opacity: 0.85;
+  cursor: default;
+  flex-shrink: 0;
+}
+
+.copy-ico svg {
+  width: 17px;
+  height: 17px;
+}
+
+.act-btn {
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: var(--op);
+  color: var(--op-text);
+  font: 600 13px/1.2 inherit;
+  cursor: pointer;
+}
+
+.act-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.act-btn.primary {
+  background: #4f6bff;
+  color: #fff;
+}
+
+.act-btn.danger {
+  color: #e5484d;
+}
+
+.const-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--key);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.const-pick,
+.const-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.const-pick {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+
+.const-pick:active {
+  opacity: 0.7;
+}
+
+.const-name {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--op-text);
+}
+
+.const-note {
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.const-val {
+  font-size: 13px;
+  margin-top: 3px;
+  word-break: break-all;
+}
+
+.err-text {
+  color: #e5484d;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 4px 0;
+}
+</style>
+</head>
+<body>
+  <main class="calculator">
+    <section class="display" id="display" aria-label="Дисплей">
+      <div class="display-top" id="display-top">
+        <button type="button" class="status" id="status" title="Сменить угол (440° / РАД)"></button>
+        <span class="mem-badge" id="mem-badge" hidden>· M</span>
+        <button type="button" class="status" id="stat-badge" hidden title="Посмотреть или поправить выборку Σ"></button>
+        <button type="button" class="top-pill" id="const-btn" title="Константы (K)" aria-label="Открыть константы">K</button>
+        <button type="button" class="top-pill" id="help-btn" title="Учебник (?)" aria-label="Открыть учебник">?</button>
+      </div>
+      <div class="expression" id="expression"></div>
+      <div class="main-display" id="main-display" title="Нажмите: скопировать или вставить число или выражение">0</div>
+      <div class="decimal-hint" id="decimal-hint" title="Нажмите: кратко / подробно / скрыть">= 0</div>
+    </section>
+    <section class="keypad" id="keypad" aria-label="Клавиатура"></section>
+  </main>
+
+  <dialog class="dialog-box" id="const-dialog" aria-labelledby="const-title">
+    <header class="dlg-head">
+      <div>
+        <h2 id="const-title">Константы (K)</h2>
+        <p>Нажмите на константу, чтобы сразу взять её на экран</p>
+      </div>
+      <button type="button" class="dlg-close" id="const-close" aria-label="Закрыть">✕</button>
+    </header>
+    <div class="dlg-body" id="const-body"></div>
+  </dialog>
+
+  <dialog class="dialog-box" id="sheet-dialog" aria-labelledby="sheet-title">
+    <header class="dlg-head">
+      <div>
+        <h2 id="sheet-title"></h2>
+        <p id="sheet-sub"></p>
+      </div>
+      <button type="button" class="dlg-close" id="sheet-close" aria-label="Закрыть">✕</button>
+    </header>
+    <div class="dlg-body" id="sheet-body"></div>
+  </dialog>
+
+  <dialog class="dialog-box" id="manual-dialog" aria-labelledby="manual-title">
+    <header class="dlg-head">
+      <div>
+        <h2 id="manual-title">Учебник калькулятора (система 11)</h2>
+        <p>Начало · Клавиши · Ввод и копирование · Константы</p>
+      </div>
+      <button type="button" class="dlg-close" id="manual-close" aria-label="Закрыть">✕</button>
+    </header>
+    <nav class="dlg-tabs" id="manual-tabs" role="tablist"></nav>
+    <div class="dlg-body" id="manual-body"></div>
+  </dialog>
+
+  <script>
+'use strict';
+
+/* === МАТЕМАТИЧЕСКОЕ ЯДРО: ТОЧНЫЕ ДРОБИ BigInt И КОМПЛЕКСНЫЕ ЧИСЛА { re, im } === */
+
+const BASE = 11n;
+const DEC_BASE = 10n;
+const MAX_DIGITS = 40;
+const FACTOR_LIMIT = 10n ** 15n;
+
+function gcd(a, b) {
+  let x = a < 0n ? -a : a;
+  let y = b < 0n ? -b : b;
+  while (y !== 0n) {
+    const r = x % y;
+    x = y;
+    y = r;
+  }
+  return x;
+}
+
+function frac(num, den = 1n, approx = false) {
+  if (den === 0n) throw Error('Div0');
+  if (den < 0n) {
+    num = -num;
+    den = -den;
+  }
+  const d = gcd(num, den) || 1n;
+  return { num: num / d, den: den / d, approx };
+}
+
+const ZERO = frac(0n);
+const ONE = frac(1n);
+
+const add = (a, b) => frac(a.num * b.den + b.num * a.den, a.den * b.den, a.approx || b.approx);
+const sub = (a, b) => frac(a.num * b.den - b.num * a.den, a.den * b.den, a.approx || b.approx);
+const mul = (a, b) => frac(a.num * b.num, a.den * b.den, a.approx || b.approx);
+const neg = (a) => frac(-a.num, a.den, a.approx);
+const div = (a, b) => {
+  if (b.num === 0n) throw Error('Div0');
+  return frac(a.num * b.den, a.den * b.num, a.approx || b.approx);
+};
+
+function intPow(base, exp) {
+  if (exp === 0n) return ONE;
+  if (base.num === 0n) {
+    if (exp < 0n) throw Error('0^neg');
+    return frac(0n, 1n, base.approx);
+  }
+  if (base.num === 1n && base.den === 1n) return frac(1n, 1n, base.approx);
+  if (base.num === -1n && base.den === 1n) return frac(exp % 2n === 0n ? 1n : -1n, 1n, base.approx);
+  if (exp < 0n) return div(ONE, intPow(base, -exp));
+  const bits = (base.num.toString(2).length + base.den.toString(2).length) * Number(exp);
+  if (exp > 20000n || bits > 400000) throw Error('Overflow');
+  return frac(base.num ** exp, base.den ** exp, base.approx);
+}
+
+function intRoot(val, deg) {
+  if (val < 2n) return val;
+  let g = 1n << BigInt(Math.ceil(val.toString(2).length / Number(deg)));
+  while (true) {
+    const next = ((deg - 1n) * g + val / (g ** (deg - 1n))) / deg;
+    if (next >= g) return g;
+    g = next;
+  }
+}
+
+function fracRoot(val, deg) {
+  if (deg === 1n) return val;
+  if (val.num < 0n && deg % 2n === 0n) throw Error('Root<0');
+  const isNeg = val.num < 0n;
+  const absN = isNeg ? -val.num : val.num;
+  const rN = intRoot(absN, deg);
+  const rD = intRoot(val.den, deg);
+  let res;
+  if (rN ** deg === absN && rD ** deg === val.den) {
+    res = frac(rN, rD, val.approx);
+  } else {
+    if (deg > 200n) throw Error('Deg');
+    const gap = Math.max(0, val.den.toString(2).length - absN.toString(2).length);
+    const scale = BASE ** BigInt(Math.max(30, Math.ceil(gap / (Number(deg) * Math.log2(11))) + 30));
+    res = frac(intRoot((absN * (scale ** deg)) / val.den, deg), scale, true);
+  }
+  return isNeg ? neg(res) : res;
+}
+
+const bigIntScaled = (v) => {
+  const b = v.toString(2).length;
+  return b <= 53 ? { m: Number(v), e: 0 } : { m: Number(v >> BigInt(b - 53)), e: b - 53 };
+};
+
+function log2Frac(v) {
+  const n = bigIntScaled(v.num);
+  const d = bigIntScaled(v.den);
+  return Math.log2(n.m / d.m) + (n.e - d.e);
+}
+
+function approxPow(base, exp) {
+  const absEN = exp.num < 0n ? -exp.num : exp.num;
+  if (base.num < 0n && exp.den % 2n === 0n) throw Error('Pow');
+  const negRes = base.num < 0n && (absEN % 2n === 1n);
+  const absB = base.num < 0n ? -base.num : base.num;
+  const eN = bigIntScaled(absEN);
+  const eD = bigIntScaled(exp.den);
+  const log2B = log2Frac({ num: absB, den: base.den });
+  const absE = (eN.m / eD.m) * (2 ** (eN.e - eD.e));
+  const log11 = ((exp.num < 0n ? -absE : absE) * log2B) / Math.log2(11);
+  if (!Number.isFinite(log11) || Math.abs(log11) > 10000) throw Error('Range');
+  const ord = Math.floor(log11);
+  const scale = BASE ** 12n;
+  const mant = BigInt(Math.round((11 ** (log11 - ord)) * Number(scale)));
+  const res = ord >= 0
+    ? frac(mant * (BASE ** BigInt(ord)), scale, true)
+    : frac(mant, scale * (BASE ** BigInt(-ord)), true);
+  return negRes ? neg(res) : res;
+}
+
+function power(base, exp) {
+  if (exp.num === 0n) return ONE;
+  if (base.num === 0n) {
+    if (exp.num < 0n) throw Error('0^neg');
+    return frac(0n, 1n, base.approx);
+  }
+  if (base.num === 1n && base.den === 1n) return frac(1n, 1n, base.approx);
+  if (exp.den === 1n) return intPow(base, exp.num);
+  if (base.num === -1n && base.den === 1n) {
+    if (exp.den % 2n === 0n) throw Error('(-1)^even');
+    return frac(exp.num % 2n === 0n ? 1n : -1n, 1n, base.approx);
+  }
+  const absEN = exp.num < 0n ? -exp.num : exp.num;
+  const bits = (base.num.toString(2).length + base.den.toString(2).length) * Number(absEN);
+  if (exp.den <= 200n && absEN <= 200n && bits <= 400000) {
+    const r = fracRoot(intPow(base, absEN), exp.den);
+    return exp.num < 0n ? div(ONE, r) : r;
+  }
+  return approxPow(base, exp);
+}
+
+function factorial(v) {
+  if (v.den !== 1n || v.num < 0n || v.num > 3000n) throw Error('Fact');
+  let r = 1n;
+  for (let i = 2n; i <= v.num; i++) r *= i;
+  return frac(r, 1n, v.approx);
+}
+
+/* ---- Комплексная надстройка { re, im } ---- */
+const cx = (re, im = ZERO) => (
+  im.num === 0n && im.approx
+    ? { re: re.approx ? re : { num: re.num, den: re.den, approx: true }, im: ZERO }
+    : { re, im }
+);
+const CZERO = cx(ZERO);
+const CONE = cx(ONE);
+const CI = cx(ZERO, ONE);
+
+const isReal = (z) => z.im.num === 0n;
+const cApprox = (z) => z.re.approx || z.im.approx;
+const cAdd = (a, b) => cx(add(a.re, b.re), add(a.im, b.im));
+const cSub = (a, b) => cx(sub(a.re, b.re), sub(a.im, b.im));
+/* Вещественная часть, мнимая часть и сопряжённое: точные, без приближений */
+const cRe = (z) => cx(z.re);
+const cIm = (z) => cx(z.im);
+const cConj = (z) => cx(z.re, neg(z.im));
+const cNeg = (a) => cx(neg(a.re), neg(a.im));
+const cMul = (a, b) => cx(
+  sub(mul(a.re, b.re), mul(a.im, b.im)),
+  add(mul(a.re, b.im), mul(a.im, b.re))
+);
+
+function cDiv(a, b) {
+  if (isReal(b)) {
+    if (b.re.num === 0n) throw Error('Div0');
+    return cx(div(a.re, b.re), div(a.im, b.re));
+  }
+  const d2 = add(mul(b.re, b.re), mul(b.im, b.im));
+  return cx(
+    div(add(mul(a.re, b.re), mul(a.im, b.im)), d2),
+    div(sub(mul(a.im, b.re), mul(a.re, b.im)), d2)
+  );
+}
+
+function cModulus(z) {
+  if (isReal(z)) return cx(z.re.num < 0n ? neg(z.re) : z.re);
+  if (z.re.num === 0n) return cx(z.im.num < 0n ? neg(z.im) : z.im);
+  return cx(fracRoot(add(mul(z.re, z.re), mul(z.im, z.im)), 2n));
+}
+
+function cSqrt(z) {
+  if (isReal(z)) {
+    return z.re.num >= 0n ? cx(fracRoot(z.re, 2n)) : cx(ZERO, fracRoot(neg(z.re), 2n));
+  }
+  const r = cModulus(z).re;
+  const two = frac(2n);
+  const p = div(add(r, z.re), two);
+  const m = div(sub(r, z.re), two);
+  const u = fracRoot(p.num < 0n ? ZERO : p, 2n);
+  let v = fracRoot(m.num < 0n ? ZERO : m, 2n);
+  if (z.im.num < 0n) v = neg(v);
+  return cx(u, v);
+}
+
+function cIntPow(z, exp) {
+  if (exp === 0n) return CONE;
+  if (exp < 0n) return cDiv(CONE, cIntPow(z, -exp));
+  if (isReal(z)) return cx(intPow(z.re, exp));
+  if (exp > 200n) throw Error('Overflow');
+  let res = CONE;
+  let base = z;
+  let e = exp;
+  while (e > 0n) {
+    if (e & 1n) res = cMul(res, base);
+    e >>= 1n;
+    if (e > 0n) {
+      if (base.re.num.toString(2).length + base.im.num.toString(2).length > 200000) throw Error('Overflow');
+      base = cMul(base, base);
+    }
+  }
+  return res;
+}
+
+function cPower(base, exp) {
+  if (!isReal(exp)) throw Error('Complex exp');
+  if (exp.re.den === 1n) return cIntPow(base, exp.re.num);
+  if (!isReal(base)) {
+    if (exp.re.den === 2n && exp.re.num >= -200n && exp.re.num <= 200n) {
+      return cIntPow(cSqrt(base), exp.re.num);
+    }
+    throw Error('Complex power');
+  }
+  if (base.re.num < 0n && exp.re.den === 2n && exp.re.num >= -200n && exp.re.num <= 200n) {
+    return cIntPow(cSqrt(base), exp.re.num);
+  }
+  return cx(power(base.re, exp.re));
+}
+
+function reqReal(z) {
+  if (!isReal(z)) throw Error('Real only');
+  return z.im.approx && !z.re.approx ? frac(z.re.num, z.re.den, true) : z.re;
+}
+
+const cFactorial = (z) => cx(factorial(reqReal(z)));
+
+/* ---- Инженерные функции, тригонометрия и комплексный аргумент ---- */
+function toFloat(v) {
+  const n = bigIntScaled(v.num < 0n ? -v.num : v.num);
+  const d = bigIntScaled(v.den);
+  const r = (n.m / d.m) * (2 ** (n.e - d.e));
+  return v.num < 0n ? -r : r;
+}
+
+function fractionFromFloat(x) {
+  if (!Number.isFinite(x)) throw Error('Inf');
+  if (x === 0) return ZERO;
+  const abs = Math.abs(x);
+  const ord = Math.floor(Math.log(abs) / Math.log(11));
+  if (Math.abs(ord) > 350) throw Error('Range');
+  const scale = BASE ** 14n;
+  const norm = ord < -280
+    ? (abs * (11 ** 280)) / (11 ** (ord + 280))
+    : ord > 280
+      ? (abs / (11 ** 280)) / (11 ** (ord - 280))
+      : abs / (11 ** ord);
+  const scaled = BigInt(Math.round(norm * Number(scale)));
+  const r = ord >= 0
+    ? frac(scaled * (BASE ** BigInt(ord)), scale, true)
+    : frac(scaled, scale * (BASE ** BigInt(-ord)), true);
+  return x < 0 ? neg(r) : r;
+}
+
+const PI = cx(fractionFromFloat(Math.PI));
+
+function snapSimple(res) {
+  if (Math.abs(res) > 1e12) return null;
+  for (let den = 1; den <= 12; den++) {
+    const num = Math.round(res * den);
+    if (Math.abs(res * den - num) < 1e-13) return frac(BigInt(num), BigInt(den));
+  }
+  return null;
+}
+
+function liftRealFloat(fn, { angleIn = false, angleOut = false, snap = false, exactAtZero = null, exactAtOne = null, getCircle = null } = {}) {
+  return (z) => {
+    const v = reqReal(z);
+    if (exactAtZero !== null && v.num === 0n) return cx(frac(exactAtZero, 1n, v.approx));
+    if (exactAtOne !== null && v.num === v.den && v.num > 0n) return cx(frac(exactAtOne, 1n, v.approx));
+    const circle = getCircle ? getCircle() : null;
+    const rawIn = angleIn && circle ? (toFloat(v) * 2 * Math.PI) / circle : toFloat(v);
+    const raw = fn(rawIn);
+    const res = angleOut && circle ? (raw * circle) / (2 * Math.PI) : raw;
+    if (!Number.isFinite(res)) throw Error('Domain');
+    if (snap && circle && !v.approx) {
+      const s = snapSimple(res);
+      if (s) return cx(s);
+    }
+    return cx(fractionFromFloat(res));
+  };
+}
+
+const naturalLog = liftRealFloat(Math.log, { exactAtOne: 0n });
+const exponent = liftRealFloat(Math.exp, { exactAtZero: 1n });
+
+function createTrig(getCircle) {
+  const toRad = (a) => {
+    const c = getCircle();
+    return c ? (a * 2 * Math.PI) / c : a;
+  };
+  const fromRad = (r) => {
+    const c = getCircle();
+    return c ? (r * c) / (2 * Math.PI) : r;
+  };
+
+  const sine = liftRealFloat(Math.sin, { angleIn: true, snap: true, exactAtZero: 0n, getCircle });
+  const cosine = liftRealFloat(Math.cos, { angleIn: true, snap: true, exactAtZero: 1n, getCircle });
+  const tanRaw = liftRealFloat(Math.tan, { angleIn: true, snap: true, exactAtZero: 0n, getCircle });
+  const arcSine = liftRealFloat(Math.asin, { angleOut: true, snap: true, exactAtZero: 0n, getCircle });
+  const arcCosine = liftRealFloat(Math.acos, { angleOut: true, snap: true, exactAtOne: 0n, getCircle });
+  const arcTangent = liftRealFloat(Math.atan, { angleOut: true, snap: true, exactAtZero: 0n, getCircle });
+
+  function tangent(z) {
+    if (Math.abs(Math.cos(toRad(toFloat(reqReal(z))))) < 1e-12) throw Error('Tan');
+    return tanRaw(z);
+  }
+
+  /* Аргумент (угол) комплексного числа в текущей единице угла (440° или РАД) */
+  function cArg(z) {
+    if (z.re.num === 0n && z.im.num === 0n) throw Error('Arg 0');
+    const c = getCircle();
+    if (isReal(z)) {
+      if (z.re.num > 0n) return CZERO;
+      return c ? cx(frac(BigInt(c / 2), 1n, z.re.approx)) : cx(frac(PI.re.num, PI.re.den, true));
+    }
+    if (z.re.num === 0n) {
+      const s = z.im.num > 0n ? 1n : -1n;
+      return c ? cx(frac(s * BigInt(c / 4), 1n, z.im.approx)) : cx(frac(s * PI.re.num, PI.re.den * 2n, true));
+    }
+    const nR = bigIntScaled(z.re.num < 0n ? -z.re.num : z.re.num);
+    const dR = bigIntScaled(z.re.den);
+    const nI = bigIntScaled(z.im.num < 0n ? -z.im.num : z.im.num);
+    const dI = bigIntScaled(z.im.den);
+    const eR = nR.e - dR.e;
+    const eI = nI.e - dI.e;
+    const eMax = Math.max(eR, eI);
+    const x = (z.re.num < 0n ? -1 : 1) * (nR.m / dR.m) * (2 ** (eR - eMax));
+    const y = (z.im.num < 0n ? -1 : 1) * (nI.m / dI.m) * (2 ** (eI - eMax));
+    const res = fromRad(Math.atan2(y, x));
+    if (!Number.isFinite(res)) throw Error('Domain');
+    if (res === 0) return cx(frac(0n, 1n, true));
+    if (c && !cApprox(z)) {
+      const s = snapSimple(res);
+      const half = s ? s.den * BigInt(c / 2) : 0n;
+      if (s && s.num !== 0n && s.num !== half && s.num !== -half) return cx(s);
+    }
+    return cx(fractionFromFloat(res));
+  }
+
+  return { sine, cosine, tangent, arcSine, arcCosine, arcTangent, cArg };
+}
+
+function floorReal(v) {
+  let w = v.num / v.den;
+  if (v.num % v.den < 0n) w -= 1n;
+  return frac(w, 1n, v.approx);
+}
+
+const floorCx = (z) => cx(floorReal(reqReal(z)));
+const fracPartCx = (z) => {
+  const v = reqReal(z);
+  return cx(sub(v, floorReal(v)));
+};
+const modulo = (l, r) => {
+  const a = reqReal(l);
+  const b = reqReal(r);
+  return cx(sub(a, mul(b, floorReal(div(a, b)))));
+};
+
+function logBase(baseZ, valZ) {
+  const base = reqReal(baseZ);
+  const val = reqReal(valZ);
+  if (base.num <= 0n || val.num <= 0n || (base.num === 1n && base.den === 1n)) throw Error('Log');
+  if (val.num === val.den) return cx(frac(0n, 1n, base.approx || val.approx));
+  const d = log2Frac(base);
+  if (d === 0) throw Error('Log');
+  const res = log2Frac(val) / d;
+  if (!Number.isFinite(res)) throw Error('Log');
+  if (!base.approx && !val.approx) {
+    const n = Math.round(res);
+    if (Math.abs(res - n) < 1e-9 && Math.abs(n) <= 1000) {
+      const chk = intPow(base, BigInt(n));
+      if (chk.num === val.num && chk.den === val.den) return cx(frac(BigInt(n)));
+    }
+  }
+  return cx(fractionFromFloat(res));
+}
+
+function calc(l, op, r) {
+  switch (op) {
+    case '+': return cAdd(l, r);
+    case '-': return cSub(l, r);
+    case '*': return cMul(l, r);
+    case '/': return cDiv(l, r);
+    case '^': return cPower(l, r);
+    case 'r': return cPower(l, cDiv(CONE, r));
+    case 'log': return logBase(r, l);
+    case 'mod': return modulo(l, r);
+    default: return r;
+  }
+}
+
+/* ---- Разложение на простые множители ---- */
+function primeFactorsOf(n) {
+  const found = new Map();
+  let m = Number(n);
+  const take = (p) => {
+    while (m % p === 0) {
+      m /= p;
+      found.set(BigInt(p), (found.get(BigInt(p)) || 0n) + 1n);
+    }
+  };
+  take(2);
+  take(3);
+  for (let p = 5; p * p <= m; p += 6) {
+    take(p);
+    take(p + 2);
+  }
+  if (m > 1) found.set(BigInt(m), (found.get(BigInt(m)) || 0n) + 1n);
+  return found;
+}
+
+function factorizeValue(z) {
+  if (!isReal(z)) throw Error('Real only');
+  const { num, den, approx } = reqReal(z);
+  if (approx) throw Error('Factor approx');
+  if (num === 0n) throw Error('Factor zero');
+  const abs = num < 0n ? -num : num;
+  if (abs > FACTOR_LIMIT || den > FACTOR_LIMIT) throw Error('Factor big');
+  const terms = new Map();
+  if (abs > 1n) for (const [p, e] of primeFactorsOf(abs)) terms.set(p, e);
+  if (den > 1n) for (const [p, e] of primeFactorsOf(den)) terms.set(p, -e);
+  return { negative: num < 0n, terms: [...terms].sort((a, b) => (a[0] < b[0] ? -1 : 1)) };
+}
+
+/* ---- Статистика ---- */
+const cmpFrac = (a, b) => {
+  const l = a.num * b.den;
+  const r = b.num * a.den;
+  return l < r ? -1 : l > r ? 1 : 0;
+};
+
+function reqStat(data, min) {
+  if (data.length < min) throw Error('Stat');
+  return data;
+}
+
+function statMean(data) {
+  const d = reqStat(data, 1);
+  return cDiv(d.reduce((t, x) => cAdd(t, x), CZERO), cx(frac(BigInt(d.length))));
+}
+
+function statMedian(data) {
+  const s = reqStat(data, 1).map(reqReal).sort(cmpFrac);
+  const m = Math.floor(s.length / 2);
+  return cx(s.length % 2 ? s[m] : div(add(s[m - 1], s[m]), frac(2n)));
+}
+
+function statDev(data, sample) {
+  const d = reqStat(data, sample ? 2 : 1).map(reqReal);
+  const mean = reqReal(statMean(data));
+  const ss = d.reduce((t, x) => {
+    const df = sub(x, mean);
+    return add(t, mul(df, df));
+  }, ZERO);
+  return cx(fracRoot(div(ss, frac(BigInt(sample ? d.length - 1 : d.length))), 2n));
+}
+
+/* === 1. ВЕКТОРНЫЕ ГЛИФЫ (0..10; 6 = 7 на 180°, 10 = 9 на 180°) === */
+const DIGIT_PATHS = [
+  'M5 1C2.3 1 1.4 4 1.4 7C1.4 10 2.3 13 5 13C7.7 13 8.6 10 8.6 7C8.6 4 7.7 1 5 1Z',
+  'M2 4C3.5 3.5 4.7 2.4 5.3 1V12.3M2.9 13H7.7',
+  'M1.7 4C1.7 2 3.2 1 5 1C6.9 1 8.3 2.1 8.3 3.9C8.3 5.9 6.7 7.1 5.2 8.7C3.9 10.1 2.7 11.4 1.6 12.7C3.9 12.3 6.3 12.4 8.7 13',
+  'M1.8 2.5C2.5 1.5 3.6 1 5 1C6.8 1 8 2 8 3.5C8 5.1 6.8 6.2 4.6 6.4C7 6.5 8.6 7.7 8.6 9.6C8.6 11.7 7 13 5 13C3.4 13 2.2 12.4 1.3 11.2',
+  'M7 13V1L1.2 9.3H9.2M5.3 13H8.9',
+  'M8.3 1H2.8L2.2 6.4C3 5.9 4 5.6 5 5.6C7.1 5.6 8.6 7.1 8.6 9.3C8.6 11.6 7 13 4.9 13C3.4 13 2.1 12.4 1.3 11.3',
+  null,
+  'M1.2 1.2H8.8C7.2 4.6 5.4 8.9 3.7 13',
+  'M5 6.5C3 6.5 1.9 5.3 1.9 3.8C1.9 2.1 3.2 1 5 1C6.8 1 8.1 2.1 8.1 3.8C8.1 5.3 7 6.5 5 6.5C2.8 6.5 1.4 7.9 1.4 9.8C1.4 11.8 2.9 13 5 13C7.1 13 8.6 11.8 8.6 9.8C8.6 7.9 7.2 6.5 5 6.5Z',
+  'M8.3 4.5C8.3 2.5 6.9 1 5 1C3.1 1 1.7 2.5 1.7 4.5C1.7 6.5 3.1 8 5 8C6.9 8 8.3 6.5 8.3 4.5C8.3 8.6 7.6 11.2 5.2 12.7C4 13.4 2.8 13.1 1.9 12.2',
+  null,
+];
+const ROT_SRC = { 6: 7, 10: 9 };
+const NIB_W = 1.9;
+const NIB_A = (35 * Math.PI) / 180;
+const NIB_N = 8;
+const NIB_LINE = 0.42;
+
+function drawWithNib(path) {
+  let out = '';
+  for (let i = 0; i <= NIB_N; i++) {
+    const t = i / NIB_N - 0.5;
+    out += '<path transform="translate(' + (t * NIB_W * Math.cos(NIB_A)).toFixed(2) + ' ' + (t * NIB_W * Math.sin(NIB_A)).toFixed(2) + ')" d="' + path + '"/>';
+  }
+  return out;
+}
+
+const MINUS_GLYPH = '<svg class="glyph glyph-minus" viewBox="0 0 10 14"><path d="M1.4 7.2H8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const DOT_GLYPH = '<svg class="glyph glyph-dot" viewBox="0 0 4 14"><circle cx="2" cy="12.1" r="1.1" fill="currentColor"/></svg>';
+const svgCache = {};
+
+function svgDigit(d) {
+  if (svgCache[d]) return svgCache[d];
+  const src = ROT_SRC[d];
+  const s = src === undefined
+    ? drawWithNib(DIGIT_PATHS[d])
+    : '<g transform="rotate(180 5 7)">' + drawWithNib(DIGIT_PATHS[src]) + '</g>';
+  return (svgCache[d] = '<svg class="glyph" viewBox="0 0 10 14"><g fill="none" stroke="currentColor" stroke-width="' + NIB_LINE + '" stroke-linecap="round" stroke-linejoin="round">' + s + '</g></svg>');
+}
+
+/* === 2. ЗАПИСЬ ЧИСЛА (БАЗА 11 С A/L, 10 И КОМПЛЕКСНЫЙ ВИД) === */
+const B11_HUGE = BASE ** 16n;
+const B11_TINY = BASE ** 6n;
+const B11_PLAIN_HUGE = BASE ** 100n;
+const B11_PLAIN_TINY = BASE ** 10n;
+const DEC_BASE_300 = DEC_BASE ** 300n;
+const DEC_HUGE = DEC_BASE ** 30n;
+const DEC_TINY = DEC_BASE ** 6n;
+const DEC_PLAIN_TINY = DEC_BASE ** 50n;
+
+const b11Char = (d) => (d === 6 ? 'L' : d < 10 ? String(d) : 'A');
+
+function toB11Digits(v) {
+  if (v === 0n) return [0];
+  const d = [];
+  for (let c = v; c > 0n; c /= BASE) d.push(Number(c % BASE));
+  return d.reverse();
+}
+
+const plainB11Int = (v) => toB11Digits(v).map(b11Char).join('');
+const renderB11Int = (v) => toB11Digits(v).map(svgDigit).join('');
+
+function orderOfMag(num, den, base) {
+  const r = Number(base);
+  if (num >= den) return (num / den).toString(r).length - 1;
+  const len = (den / num).toString(r).length;
+  return num * (base ** BigInt(len - 1)) === den ? -(len - 1) : -len;
+}
+
+function scaleSci(absN, den, base) {
+  const exp = orderOfMag(absN, den, base);
+  return {
+    exp,
+    sN: exp >= 0 ? absN : absN * (base ** BigInt(-exp)),
+    sD: exp >= 0 ? den * (base ** BigInt(exp)) : den,
+  };
+}
+
+function expandFrac(rem, den, base, maxD, approx, sigStart = null) {
+  const seen = new Map();
+  const digits = [];
+  let rep = -1;
+  let sig = sigStart;
+  while (rem > 0n && digits.length < maxD) {
+    if (!approx && seen.has(rem)) {
+      rep = seen.get(rem);
+      break;
+    }
+    seen.set(rem, digits.length);
+    rem *= base;
+    const d = Number(rem / den);
+    rem %= den;
+    digits.push(d);
+    if (sig !== null) {
+      if (d !== 0 || sig > 0) sig++;
+      if (sig >= 16 && digits.length >= 16) break;
+    }
+  }
+  if (rep < 0 && !approx && rem > 0n && seen.has(rem)) rep = seen.get(rem);
+  return { digits, rep, hasTail: rem > 0n };
+}
+
+const trimZeros = (a) => {
+  while (a.length > 0 && a[a.length - 1] === 0) a.pop();
+};
+
+function formatB11Sci(isNeg, absN, den, approx) {
+  const { exp, sN, sD } = scaleSci(absN, den, BASE);
+  const lead = Number(sN / sD);
+  const f = [];
+  let rem = sN % sD;
+  while (rem > 0n && f.length < 8) {
+    rem *= BASE;
+    f.push(Number(rem / sD));
+    rem %= sD;
+  }
+  const trunc = approx || rem > 0n;
+  trimZeros(f);
+  const eHtml = (exp < 0 ? MINUS_GLYPH : '') + renderB11Int(BigInt(Math.abs(exp)));
+  return (isNeg ? MINUS_GLYPH : '') + svgDigit(lead) + (f.length ? DOT_GLYPH + f.map(svgDigit).join('') : '') + (trunc ? '…' : '') +
+    '<span class="scientific-exp">×' + svgDigit(1) + svgDigit(0) + '<sup>' + eHtml + '</sup></span>';
+}
+
+function formatBase11Real(v) {
+  if (v.num === 0n) return v.approx ? svgDigit(0) + '…' : svgDigit(0);
+  const isNeg = v.num < 0n;
+  const absN = isNeg ? -v.num : v.num;
+  const den = v.den;
+  if (absN >= den * B11_HUGE || absN * B11_TINY < den) return formatB11Sci(isNeg, absN, den, v.approx);
+  const whole = absN / den;
+  const rem = absN % den;
+  const wDigits = toB11Digits(whole);
+  const maxF = Math.max(2, 16 - wDigits.length) + (whole === 0n ? -orderOfMag(absN, den, BASE) - 1 : 0);
+  let fHtml = '';
+  let tail = '';
+  if (rem > 0n) {
+    const { digits, rep, hasTail } = expandFrac(rem, den, BASE, maxF, v.approx);
+    if (rep >= 0) {
+      fHtml = digits.slice(0, rep).map(svgDigit).join('') + '<span class="repeating-overline">' + digits.slice(rep).map(svgDigit).join('') + '</span>';
+    } else {
+      const trunc = v.approx || hasTail;
+      if (trunc) trimZeros(digits);
+      fHtml = digits.map(svgDigit).join('');
+      if (trunc) tail = '…';
+    }
+  } else if (v.approx) {
+    tail = '…';
+  }
+  return (isNeg ? MINUS_GLYPH : '') + wDigits.map(svgDigit).join('') + (fHtml ? DOT_GLYPH + fHtml : '') + tail;
+}
+
+function formatBase11(z) {
+  if (isReal(z)) return formatBase11Real(z.re);
+  const imNeg = z.im.num < 0n;
+  const absIm = imNeg ? neg(z.im) : z.im;
+  const unit = absIm.num === 1n && absIm.den === 1n && !absIm.approx;
+  const imHtml = (unit ? '' : formatBase11Real(absIm)) + '<span class="imag-unit">i</span>';
+  if (z.re.num === 0n) return (imNeg ? MINUS_GLYPH : '') + imHtml;
+  return formatBase11Real(z.re) + (imNeg ? ' ' + MINUS_GLYPH + ' ' : ' + ') + imHtml;
+}
+
+function formatRealPlain11(v) {
+  if (v.num === 0n) return '0';
+  const negS = v.num < 0n ? '-' : '';
+  const absN = v.num < 0n ? -v.num : v.num;
+  const den = v.den;
+  const whole = absN / den;
+  if (whole >= B11_PLAIN_HUGE || absN * B11_PLAIN_TINY < den) {
+    const { exp, sN, sD } = scaleSci(absN, den, BASE);
+    const lead = Number(sN / sD);
+    const f = [];
+    let remS = sN % sD;
+    while (remS > 0n && f.length < 24) {
+      remS *= BASE;
+      f.push(Number(remS / sD));
+      remS %= sD;
+    }
+    trimZeros(f);
+    const eStr = (exp < 0 ? '-' : '') + plainB11Int(BigInt(Math.abs(exp)));
+    return negS + b11Char(lead) + (f.length ? '.' + f.map(b11Char).join('') : '') + '*10^(' + eStr + ')';
+  }
+  const wStr = plainB11Int(whole);
+  const rem = absN % den;
+  if (rem === 0n) return negS + wStr;
+  const { digits, rep, hasTail } = expandFrac(rem, den, BASE, 36, v.approx);
+  if (rep >= 0) {
+    return negS + wStr + '.' + digits.slice(0, rep).map(b11Char).join('') + '(' + digits.slice(rep).map(b11Char).join('') + ')';
+  }
+  if (v.approx || hasTail) trimZeros(digits);
+  return negS + wStr + (digits.length ? '.' + digits.map(b11Char).join('') : '');
+}
+
+function formatBase11Plain(z) {
+  if (isReal(z)) return formatRealPlain11(z.re);
+  const imNeg = z.im.num < 0n;
+  const absIm = imNeg ? neg(z.im) : z.im;
+  const unit = absIm.num === 1n && absIm.den === 1n && !absIm.approx;
+  const imS = (unit ? '' : formatRealPlain11(absIm)) + 'i';
+  if (z.re.num === 0n) return (imNeg ? '-' : '') + imS;
+  return formatRealPlain11(z.re) + (imNeg ? ' - ' : ' + ') + imS;
+}
+
+function formatDecimalBody(v, full = false, plain = false) {
+  if (v.num === 0n) return '0';
+  const isNeg = v.num < 0n;
+  const absN = isNeg ? -v.num : v.num;
+  const den = v.den;
+  const sign = isNeg ? '-' : '';
+  const whole = absN / den;
+  const useSci = !full
+    ? (absN >= den * DEC_HUGE || absN * DEC_TINY < den)
+    : (plain && (whole >= DEC_BASE_300 || (whole === 0n && absN * DEC_PLAIN_TINY < den)));
+  if (useSci) {
+    const maxSci = full ? 20 : 8;
+    const { exp, sN, sD } = scaleSci(absN, den, DEC_BASE);
+    const lead = sN / sD;
+    const f = [];
+    let remS = sN % sD;
+    while (remS > 0n && f.length < maxSci) {
+      remS *= DEC_BASE;
+      f.push(Number(remS / sD));
+      remS %= sD;
+    }
+    trimZeros(f);
+    return sign + lead.toString() + (f.length ? '.' + f.join('') : '') + 'e' + (exp >= 0 ? '+' : '-') + Math.abs(exp);
+  }
+  const rem = absN % den;
+  let wText = whole.toString();
+  if (!plain && full && wText.length > 300) wText = wText.slice(0, 220) + '… (' + wText.length + ' цифр)';
+  if (rem === 0n) return sign + wText;
+  const maxF = full ? 80 : Math.max(4, Math.min(14, 24 - wText.length));
+  const { digits, rep, hasTail } = expandFrac(rem, den, DEC_BASE, maxF, v.approx, full ? (whole > 0n ? 1 : 0) : null);
+  let body;
+  if (rep >= 0) {
+    const p = digits.slice(rep).join('');
+    body = sign + wText + '.' + digits.slice(0, rep).join('') + (plain ? '(' + p + ')' : '<span class="repeating-overline">' + p + '</span>');
+  } else {
+    const trunc = v.approx || hasTail;
+    if (trunc) trimZeros(digits);
+    body = sign + wText + (digits.length ? '.' + digits.join('') : '') + (trunc ? '…' : '');
+  }
+  if (!plain && full && !v.approx && den > 1n && absN.toString().length + den.toString().length <= 24) {
+    return sign + absN + '/' + den + ' (' + body + ')';
+  }
+  return body;
+}
+
+function formatComplexDec(z, full = false, plain = false) {
+  const pref = cApprox(z) ? '≈ ' : '= ';
+  if (isReal(z)) return pref + formatDecimalBody(z.re, full, plain);
+  const imNeg = z.im.num < 0n;
+  const absIm = imNeg ? neg(z.im) : z.im;
+  const unit = absIm.num === 1n && absIm.den === 1n && !absIm.approx;
+  const imS = (unit ? '' : formatDecimalBody(absIm, full, plain)) + 'i';
+  if (z.re.num === 0n) return pref + (imNeg ? '-' : '') + imS;
+  return pref + formatDecimalBody(z.re, full, plain) + (imNeg ? ' - ' : ' + ') + imS;
+}
+
+const formatDecimal = (z, full = false) => formatComplexDec(z, full, false);
+const formatDecimalPlain = (z, full = false) => formatComplexDec(z, full, true);
+
+/* Плоское представление чисел для копирования выражений (точное в обеих системах) */
+function formatPlainExprReal(v, base) {
+  if (v.num === 0n) return '0';
+  const sign = v.num < 0n ? '-' : '';
+  const absN = v.num < 0n ? -v.num : v.num;
+  if (!v.approx) {
+    if (v.den === 1n) return sign + (base === 10 ? absN.toString() : plainB11Int(absN));
+    if (absN.toString().length + v.den.toString().length <= 40) {
+      const nS = base === 10 ? absN.toString() : plainB11Int(absN);
+      const dS = base === 10 ? v.den.toString() : plainB11Int(v.den);
+      return '(' + sign + nS + '/' + dS + ')';
+    }
+  }
+  const s = base === 10 ? formatDecimalBody(v, true, true).replace(/…/g, '') : formatRealPlain11(v);
+  return (v.num < 0n || s.includes('*')) ? '(' + s + ')' : s;
+}
+
+function formatPlainExprVal(z, base) {
+  if (isReal(z)) return formatPlainExprReal(z.re, base);
+  const imNeg = z.im.num < 0n;
+  const absIm = imNeg ? neg(z.im) : z.im;
+  const unit = absIm.num === 1n && absIm.den === 1n && !absIm.approx;
+  const imS = (unit ? '' : formatPlainExprReal(absIm, base)) + 'i';
+  if (z.re.num === 0n) return imNeg ? '(-' + imS + ')' : imS;
+  return '(' + formatPlainExprReal(z.re, base) + (imNeg ? ' - ' : ' + ') + imS + ')';
+}
+
+/* ---- Форматирование разложения на простые и точных дробей ---- */
+function formatFactorsHtml(f) {
+  const sign = f.negative ? '−' : '';
+  if (!f.terms.length) return sign + renderB11Int(1n);
+  return sign + f.terms
+    .map(([p, e]) => renderB11Int(p) + (e === 1n ? '' : '<sup>' + (e < 0n ? '−' : '') + renderB11Int(e < 0n ? -e : e) + '</sup>'))
+    .join(' × ');
+}
+
+function formatFactorsPlain(f, base) {
+  const t = (n) => (base === 10 ? String(n) : plainB11Int(n));
+  const sign = f.negative ? '-' : '';
+  if (!f.terms.length) return sign + '1';
+  return sign + f.terms
+    .map(([p, e]) => (e === 1n ? t(p) : t(p) + '^' + (e < 0n ? '(-' + t(-e) + ')' : t(e))))
+    .join('*');
+}
+
+const fmtExactFrac10 = (v) => (v.den === 1n ? v.num.toString() : v.num + '/' + v.den);
+
+function formatExactComplex10(z) {
+  if (isReal(z)) return fmtExactFrac10(z.re);
+  const imNeg = z.im.num < 0n;
+  const absIm = imNeg ? neg(z.im) : z.im;
+  const unit = absIm.num === 1n && absIm.den === 1n;
+  const imS = (unit ? '' : fmtExactFrac10(absIm)) + 'i';
+  if (z.re.num === 0n) return (imNeg ? '-' : '') + imS;
+  return fmtExactFrac10(z.re) + (imNeg ? '-' : '+') + imS;
+}
+
+/* ---- Вспомогательные шаблоны для HTML-текста ---- */
+function b11(pat) {
+  let html = '';
+  let open = false;
+  for (const ch of pat) {
+    if (ch === '[') {
+      open = true;
+      html += '<span class="repeating-overline">';
+    } else if (ch === ']') {
+      open = false;
+      html += '</span>';
+    } else if (ch >= '0' && ch <= '9') {
+      html += svgDigit(Number(ch));
+    } else if (ch === 'A') {
+      html += svgDigit(10);
+    } else if (ch === '.') {
+      html += DOT_GLYPH;
+    } else if (ch === '-') {
+      html += MINUS_GLYPH;
+    } else {
+      html += ch;
+    }
+  }
+  if (open) html += '</span>';
+  return '<span class="b11">' + html + '</span>';
+}
+
+const esc = (s) => String(s)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+
+const ERR_TEXT = {
+  'Real only': 'только для вещественных чисел',
+  'Div0': 'деление на ноль',
+  'Tan': 'tan не определён',
+  'Arg 0': 'у нуля нет угла',
+  'Complex exp': 'для комплексных чисел не поддерживается',
+  'Complex power': 'для комплексных чисел не поддерживается',
+  'Root<0': 'вне области определения',
+  '(-1)^even': 'вне области определения',
+  'Pow': 'вне области определения',
+  'Deg': 'слишком большая степень корня',
+  'Log': 'вне области определения',
+  'Domain': 'вне области определения',
+  'Fact': 'n! только для целых от 0',
+  'Overflow': 'слишком большое число',
+  'Inf': 'слишком большое число',
+  'Range': 'слишком большое число',
+  '0^neg': 'ноль в отрицательной степени',
+  'Stat': 'в выборке нет данных',
+};
+
+const SUP_MAP = {
+  '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4',
+  '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
+  '⁻': '-', '⁺': '+', 'ᵃ': 'A', 'ᴬ': 'A', 'ˡ': 'L', 'ᴸ': 'L',
+};
+const SUB_MAP = {
+  '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4',
+  '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9',
+};
+
+const digitVal = (c, baseNum) => {
+  if (c >= '0' && c <= '9') return c.charCodeAt(0) - 48;
+  if (baseNum === 11 && (c === 'a' || c === 'A')) return 10;
+  if (baseNum === 11 && (c === 'l' || c === 'L')) return 6;
+  return -1;
+};
+
+function parseDigits(txt, baseNum) {
+  const b = BigInt(baseNum);
+  let v = 0n;
+  for (const c of txt) {
+    const d = digitVal(c, baseNum);
+    if (d < 0 || d >= baseNum) throw Error('Знак «' + c + '» не подходит');
+    v = v * b + BigInt(d);
+  }
+  return v;
+}
+
+function parseSimpleReal(str, baseNum) {
+  let s = str.trim().replace(/[\s_]+/g, '').replace(/,/g, '.').replace(/[−–]/g, '-');
+  if (!s) throw Error('Введите число');
+  let sign = 1n;
+  if (s[0] === '-' || s[0] === '+') {
+    if (s[0] === '-') sign = -1n;
+    s = s.slice(1);
+  }
+  let exp10 = 0;
+  if (baseNum === 10) {
+    const parts = s.split(/[eE]/);
+    if (parts.length > 2) throw Error('Лишняя буква e');
+    s = parts[0];
+    if (parts.length === 2) {
+      if (!/^[+-]?\d+$/.test(parts[1])) throw Error('Неверный порядок e');
+      exp10 = Number(parts[1]);
+      if (Math.abs(exp10) > 3000) throw Error('Порядок велик');
+    }
+  }
+  const dotParts = s.split('.');
+  if (dotParts.length > 2) throw Error('Лишняя точка');
+  const wStr = dotParts[0] || '';
+  const fStr = dotParts[1] || '';
+  if (wStr.length + fStr.length === 0 || wStr.length + fStr.length > 1500) throw Error('Проверьте число');
+  const b = BigInt(baseNum);
+  let num = parseDigits(wStr, baseNum) * (b ** BigInt(fStr.length)) + parseDigits(fStr, baseNum);
+  let den = b ** BigInt(fStr.length);
+  if (exp10 > 0) num *= 10n ** BigInt(exp10);
+  else if (exp10 < 0) den *= 10n ** BigInt(-exp10);
+  return frac(sign * num, den, false);
+}
+
+function tokenizeExpr(raw, baseNum) {
+  const dCls = baseNum === 11 ? '[0-9aAlL]' : '[0-9]';
+  const s = raw.trim().replace(/\s*=\s*$/, '').replace(/[−–]/g, '-')
+    .replace(new RegExp('(' + dCls + '),(' + dCls + ')', 'g'), '$1.$2')
+    .replace(new RegExp('(^|[^0-9A-Za-z.]),(' + dCls + ')', 'g'), '$1.$2');
+  if (!s) throw Error('Введите число или выражение');
+  const tokens = [];
+  let i = 0;
+  let prevEnd = 0;
+  const isWordChar = (c) => /[a-zA-Z0-9]/.test(c || '');
+
+  while (i < s.length) {
+    if (/\s/.test(s[i])) {
+      i++;
+      continue;
+    }
+    const spacedBefore = i > prevEnd;
+    if (s.slice(i, i + 3).toLowerCase() === 'log' && (s[i + 3] === '_' || SUB_MAP[s[i + 3]] !== undefined)) {
+      tokens.push({ type: 'log', spacedBefore });
+      i += 3;
+      if (s[i] === '_') {
+        i++;
+      } else {
+        let sub = '';
+        while (i < s.length && SUB_MAP[s[i]] !== undefined) sub += SUB_MAP[s[i++]];
+        tokens.push({
+          type: 'num',
+          val: parseSimpleReal(sub, baseNum),
+          origBase: baseNum,
+          origRaw: baseNum === 11 ? sub.replace(/6/g, 'L') : sub,
+          spacedBefore: false,
+        });
+      }
+      prevEnd = i;
+      continue;
+    }
+    if (s.slice(i, i + 3).toLowerCase() === 'mod' && !isWordChar(s[i + 3])) {
+      tokens.push({ type: 'op', op: 'mod', spacedBefore });
+      i += 3;
+      prevEnd = i;
+      continue;
+    }
+    if (s[i] === 'π') {
+      tokens.push({ type: 'pi', spacedBefore });
+      i++;
+      prevEnd = i;
+      continue;
+    }
+    if (s.slice(i, i + 2).toLowerCase() === 'pi' && !isWordChar(s[i + 2])) {
+      tokens.push({ type: 'pi', spacedBefore });
+      i += 2;
+      prevEnd = i;
+      continue;
+    }
+    if (s[i] === '√') {
+      tokens.push({ type: 'sqrt', spacedBefore });
+      i++;
+      prevEnd = i;
+      continue;
+    }
+    if (s.slice(i, i + 4).toLowerCase() === 'sqrt' && !isWordChar(s[i + 4])) {
+      tokens.push({ type: 'sqrt', spacedBefore });
+      i += 4;
+      prevEnd = i;
+      continue;
+    }
+    if ((s[i] === 'i' || s[i] === 'I') && !/[a-zA-Z]/.test(s[i + 1] || '')) {
+      tokens.push({ type: 'imag', spacedBefore });
+      i++;
+      prevEnd = i;
+      continue;
+    }
+    if (SUP_MAP[s[i]] !== undefined) {
+      let rawSup = '';
+      while (i < s.length && SUP_MAP[s[i]] !== undefined) rawSup += SUP_MAP[s[i++]];
+      if (!/^[+-]?[0-9aAlL]+$/.test(rawSup)) throw Error('Неверная степень');
+      if (baseNum === 10 && /[aAlL]/.test(rawSup)) throw Error('В 10-ичной системе буквы A/L недопустимы');
+      const normSup = baseNum === 11 ? rawSup.replace(/a/g, 'A').replace(/[l6]/g, 'L') : rawSup;
+      tokens.push({ type: 'sup', val: parseSimpleReal(normSup, baseNum), origRaw: normSup, spacedBefore });
+      prevEnd = i;
+      continue;
+    }
+    const start = i;
+    const isDigitHere = digitVal(s[i], baseNum) >= 0;
+    if (isDigitHere || (s[i] === '.' && digitVal(s[i + 1] || '', baseNum) >= 0)) {
+      let wStr = '';
+      let fStr = '';
+      let repStr = '';
+      let expStr = '';
+      while (i < s.length && (digitVal(s[i], baseNum) >= 0 || s[i] === '_')) {
+        if (s[i] !== '_') wStr += s[i];
+        i++;
+      }
+      if (s[i] === '.') {
+        i++;
+        while (i < s.length && (digitVal(s[i], baseNum) >= 0 || s[i] === '_')) {
+          if (s[i] !== '_') fStr += s[i];
+          i++;
+        }
+        if (s[i] === '(') {
+          let j = i + 1;
+          let cand = '';
+          while (j < s.length && (digitVal(s[j], baseNum) >= 0 || s[j] === '_')) {
+            if (s[j] !== '_') cand += s[j];
+            j++;
+          }
+          if (cand.length > 0 && s[j] === ')') {
+            repStr = cand;
+            i = j + 1;
+          }
+        }
+      }
+      if (!repStr && baseNum === 10 && (s[i] === 'e' || s[i] === 'E')) {
+        expStr += s[i++];
+        if (s[i] === '+' || s[i] === '-') expStr += s[i++];
+        let eDig = '';
+        while (i < s.length && s[i] >= '0' && s[i] <= '9') eDig += s[i++];
+        if (!eDig) throw Error('Неверный порядок e');
+        expStr += eDig;
+      }
+      if (s[i] === '…') i++;
+      if (wStr.length + fStr.length + repStr.length === 0 || wStr.length + fStr.length + repStr.length > 1500) {
+        throw Error('Проверьте число');
+      }
+      let val;
+      if (repStr) {
+        const b = BigInt(baseNum);
+        const bk = b ** BigInt(fStr.length);
+        const bm1 = (b ** BigInt(repStr.length)) - 1n;
+        val = frac(
+          parseDigits(wStr, baseNum) * bk * bm1 + parseDigits(fStr, baseNum) * bm1 + parseDigits(repStr, baseNum),
+          bk * bm1,
+          false
+        );
+      } else {
+        val = parseSimpleReal(wStr + (fStr || repStr ? '.' + fStr : '') + expStr, baseNum);
+      }
+      let origRaw = s.slice(start, i).replace(/[_…]/g, '');
+      if (baseNum === 11) origRaw = origRaw.replace(/a/g, 'A').replace(/[l6]/g, 'L');
+      tokens.push({ type: 'num', val, origBase: baseNum, origRaw, spacedBefore });
+      prevEnd = i;
+      continue;
+    }
+    const ch = s[i];
+    if (ch === '*' && s[i + 1] === '*') {
+      tokens.push({ type: 'op', op: '^', spacedBefore });
+      i += 2;
+      prevEnd = i;
+      continue;
+    }
+    if (ch === '+' || ch === '-' || ch === '^') {
+      tokens.push({ type: 'op', op: ch, spacedBefore });
+      i++;
+      prevEnd = i;
+      continue;
+    }
+    if (ch === '*' || ch === '×' || ch === '·' || ch === '•' || ch === '⋅') {
+      tokens.push({ type: 'op', op: '*', spacedBefore });
+      i++;
+      prevEnd = i;
+      continue;
+    }
+    if (ch === '/' || ch === '÷') {
+      const spaced = spacedBefore || /\s/.test(s[i + 1] || '');
+      tokens.push({ type: 'op', op: '/', sym: ch, spaced, spacedBefore });
+      i++;
+      prevEnd = i;
+      continue;
+    }
+    if (ch === '!') {
+      tokens.push({ type: 'fact', spacedBefore });
+      i++;
+      prevEnd = i;
+      continue;
+    }
+    if (ch === '(') {
+      tokens.push({ type: 'lparen', spacedBefore });
+      i++;
+      prevEnd = i;
+      continue;
+    }
+    if (ch === ')') {
+      tokens.push({ type: 'rparen', spacedBefore });
+      i++;
+      prevEnd = i;
+      continue;
+    }
+    if (baseNum === 10 && (ch === 'a' || ch === 'A' || ch === 'l' || ch === 'L')) {
+      throw Error('Буква «' + ch.toUpperCase() + '» используется в 11-ичной системе');
+    }
+    if (ch === '=') throw Error('Уберите знак «=» из середины выражения');
+    throw Error('Знак «' + ch + '» не подходит');
+  }
+  return tokens;
+}
+
+function parsePastedExpression(raw, baseNum) {
+  const tokens = tokenizeExpr(raw, baseNum);
+  let pos = 0;
+  const peek = () => tokens[pos] || null;
+  const take = () => tokens[pos++];
+
+  function parseExpr() {
+    let left = parseTerm();
+    while (peek() && peek().type === 'op' && (peek().op === '+' || peek().op === '-')) {
+      const op = take().op;
+      const right = parseTerm();
+      left = { type: 'bin', op, a: left, b: right, spaced: true };
+    }
+    return left;
+  }
+
+  function parseTerm() {
+    let left = parseUnary();
+    while (true) {
+      const t = peek();
+      if (!t) break;
+      if (t.type === 'op' && (t.op === '*' || t.op === '/' || t.op === 'mod')) {
+        take();
+        const right = parseUnary();
+        left = { type: 'bin', op: t.op, sym: t.sym, spaced: t.spaced, a: left, b: right };
+        continue;
+      }
+      const prev = tokens[pos - 1];
+      const canImp = (
+        t.type === 'lparen' || t.type === 'imag' || t.type === 'pi' ||
+        t.type === 'log' || t.type === 'sqrt' || (prev && prev.type === 'rparen' && t.type === 'num')
+      );
+      if (canImp) {
+        left = { type: 'bin', op: '*', implicit: true, a: left, b: parseUnary() };
+        continue;
+      }
+      break;
+    }
+    return left;
+  }
+
+  function parseUnary() {
+    const t = peek();
+    if (t && t.type === 'op' && (t.op === '+' || t.op === '-')) {
+      take();
+      return { type: 'un', op: t.op, a: parseUnary() };
+    }
+    if (t && t.type === 'sqrt') {
+      take();
+      return { type: 'sqrt', a: parseUnary() };
+    }
+    return parsePow();
+  }
+
+  function parsePow() {
+    const base = parsePostfix();
+    if (peek() && peek().type === 'op' && peek().op === '^') {
+      take();
+      return { type: 'pow', base, exp: parseUnary() };
+    }
+    return base;
+  }
+
+  function parsePostfix() {
+    let node = parsePrimary();
+    while (peek()) {
+      if (peek().type === 'fact') {
+        take();
+        node = { type: 'fact', arg: node };
+      } else if (peek().type === 'sup') {
+        const s = take();
+        const negExp = s.val.num < 0n;
+        const absVal = negExp ? neg(s.val) : s.val;
+        const expAst = negExp
+          ? { type: 'un', op: '-', a: { type: 'num', val: absVal, origBase: baseNum, origRaw: s.origRaw.slice(1) } }
+          : { type: 'num', val: absVal, origBase: baseNum, origRaw: s.origRaw.replace(/^\+/, '') };
+        node = { type: 'pow', base: node, exp: expAst, sup: true };
+      } else {
+        break;
+      }
+    }
+    return node;
+  }
+
+  function parsePrimary() {
+    const t = peek();
+    if (!t) throw Error('Незавершённое выражение');
+    if (t.type === 'num') {
+      take();
+      return { type: 'num', val: t.val, origBase: t.origBase, origRaw: t.origRaw };
+    }
+    if (t.type === 'imag') {
+      take();
+      return { type: 'imag' };
+    }
+    if (t.type === 'pi') {
+      take();
+      return { type: 'pi' };
+    }
+    if (t.type === 'lparen') {
+      take();
+      if (peek() && peek().type === 'rparen') throw Error('Пустые скобки');
+      const inner = parseExpr();
+      if (!peek() || peek().type !== 'rparen') throw Error('Не хватает закрывающей скобки «)»');
+      take();
+      return { type: 'paren', a: inner };
+    }
+    if (t.type === 'log') {
+      take();
+      const base = parsePrimary();
+      if (!peek() || peek().type !== 'lparen') throw Error('После log_y напишите аргумент в скобках');
+      take();
+      if (peek() && peek().type === 'rparen') throw Error('Пустые скобки');
+      const arg = parseExpr();
+      if (!peek() || peek().type !== 'rparen') throw Error('Не хватает закрывающей скобки «)»');
+      take();
+      return { type: 'log', base, arg };
+    }
+    if (t.type === 'rparen') throw Error('Лишняя закрывающая скобка «)»');
+    if (t.type === 'op') throw Error('Неожиданный знак «' + t.op + '»');
+    if (t.type === 'fact' || t.type === 'sup') throw Error('Перед знаком степени или «!» должно быть число');
+    throw Error('Проверьте выражение');
+  }
+
+  const ast = parseExpr();
+  if (pos < tokens.length) {
+    const rest = tokens[pos];
+    if (rest.type === 'rparen') throw Error('Лишняя закрывающая скобка «)»');
+    if (rest.type === 'num') throw Error('Не хватает знака перед числом');
+    throw Error('Проверьте выражение');
+  }
+
+  function evalAst(n) {
+    switch (n.type) {
+      case 'num': return cx(n.val);
+      case 'imag': return CI;
+      case 'pi': return PI;
+      case 'un': return n.op === '-' ? cNeg(evalAst(n.a)) : evalAst(n.a);
+      case 'sqrt': return cSqrt(evalAst(n.a));
+      case 'fact': return cFactorial(evalAst(n.arg));
+      case 'pow': return cPower(evalAst(n.base), evalAst(n.exp));
+      case 'log': return logBase(evalAst(n.base), evalAst(n.arg));
+      case 'paren': return evalAst(n.a);
+      case 'bin': return calc(evalAst(n.a), n.op, evalAst(n.b));
+    }
+  }
+
+  const needWrap = (n) => n.type === 'un' || n.type === 'pow' || n.type === 'bin';
+
+  function astToHtml(n) {
+    switch (n.type) {
+      case 'num': return formatBase11(cx(n.val));
+      case 'imag': return '<span class="imag-unit">i</span>';
+      case 'pi': return 'π';
+      case 'un': return (n.op === '-' ? MINUS_GLYPH : '+') + astToHtml(n.a);
+      case 'sqrt': return '√' + (needWrap(n.a) ? '(' + astToHtml(n.a) + ')' : astToHtml(n.a));
+      case 'fact': return (needWrap(n.arg) ? '(' + astToHtml(n.arg) + ')' : astToHtml(n.arg)) + '!';
+      case 'paren': return '(' + astToHtml(n.a) + ')';
+      case 'log': return 'log<sub>' + astToHtml(n.base) + '</sub>(' + astToHtml(n.arg) + ')';
+      case 'pow': {
+        const bH = needWrap(n.base) ? '(' + astToHtml(n.base) + ')' : astToHtml(n.base);
+        const eCore = n.exp.type === 'paren' ? n.exp.a : n.exp;
+        const simpleSup = eCore.type === 'num' || (eCore.type === 'un' && eCore.a.type === 'num');
+        return simpleSup ? bH + '<sup>' + astToHtml(eCore) + '</sup>' : bH + ' ^ ' + astToHtml(n.exp);
+      }
+      case 'bin': {
+        if (n.op === '*' && n.implicit && n.b.type === 'imag') {
+          return astToHtml(n.a) + '<span class="imag-unit">i</span>';
+        }
+        if (n.op === '/' && n.sym === '/' && !n.spaced && n.a.type === 'num' && n.b.type === 'num') {
+          return astToHtml(n.a) + '/' + astToHtml(n.b);
+        }
+        const sym = { '+': ' + ', '-': ' ' + MINUS_GLYPH + ' ', '*': ' × ', '/': ' ÷ ', mod: ' mod ' }[n.op];
+        return astToHtml(n.a) + sym + astToHtml(n.b);
+      }
+    }
+  }
+
+  function astToPlain(n, base) {
+    switch (n.type) {
+      case 'num': return (base === n.origBase && n.origRaw) ? n.origRaw : formatPlainExprReal(n.val, base);
+      case 'imag': return 'i';
+      case 'pi': return 'pi';
+      case 'un': return (n.op === '-' ? '-' : '+') + astToPlain(n.a, base);
+      case 'sqrt': return '√' + (needWrap(n.a) ? '(' + astToPlain(n.a, base) + ')' : astToPlain(n.a, base));
+      case 'fact': return (needWrap(n.arg) ? '(' + astToPlain(n.arg, base) + ')' : astToPlain(n.arg, base)) + '!';
+      case 'paren': return '(' + astToPlain(n.a, base) + ')';
+      case 'log': return 'log_' + (needWrap(n.base) ? '(' + astToPlain(n.base, base) + ')' : astToPlain(n.base, base)) + '(' + astToPlain(n.arg, base) + ')';
+      case 'pow': {
+        const bS = needWrap(n.base) ? '(' + astToPlain(n.base, base) + ')' : astToPlain(n.base, base);
+        const eS = needWrap(n.exp) ? '(' + astToPlain(n.exp, base) + ')' : astToPlain(n.exp, base);
+        return bS + '^' + eS;
+      }
+      case 'bin': {
+        if (n.op === '*' && n.implicit && n.b.type === 'imag') return astToPlain(n.a, base) + 'i';
+        if (n.op === '/' && n.sym === '/' && !n.spaced && n.a.type === 'num' && n.b.type === 'num') {
+          return astToPlain(n.a, base) + '/' + astToPlain(n.b, base);
+        }
+        const sym = { '+': ' + ', '-': ' - ', '*': ' * ', '/': ' / ', mod: ' mod ' }[n.op];
+        return astToPlain(n.a, base) + sym + astToPlain(n.b, base);
+      }
+    }
+  }
+
+  const isUReal = (n) => n.type === 'num' || (n.type === 'bin' && n.op === '/' && n.sym === '/' && !n.spaced && n.a.type === 'num' && n.b.type === 'num');
+  const isSReal = (n) => isUReal(n) || (n.type === 'un' && (n.op === '+' || n.op === '-') && isUReal(n.a));
+  const isUImag = (n) => n.type === 'imag' || (n.type === 'bin' && n.op === '*' && n.implicit && isUReal(n.a) && n.b.type === 'imag');
+  const isSImag = (n) => isUImag(n) || (n.type === 'un' && (n.op === '+' || n.op === '-') && isUImag(n.a));
+  const isLiteral = isSReal(ast) || isSImag(ast) || (ast.type === 'bin' && (ast.op === '+' || ast.op === '-') && isSReal(ast.a) && isUImag(ast.b));
+
+  let value;
+  try {
+    value = evalAst(ast);
+  } catch (e) {
+    throw Error(ERR_TEXT[e.message] || e.message);
+  }
+  return {
+    ast,
+    value,
+    isLiteral,
+    isPi: ast.type === 'pi',
+    html: astToHtml(ast),
+    p10: astToPlain(ast, 10),
+    p11: astToPlain(ast, 11),
+  };
+}
+
+const LIB_CONST_LIST = [
+  ['c', 'скорость света, м/с', '299792458'],
+  ['h', 'постоянная Планка, Дж·с', '6.62607015e-34'],
+  ['qe', 'элементарный заряд, Кл', '1.602176634e-19'],
+  ['kB', 'постоянная Больцмана, Дж/К', '1.380649e-23'],
+  ['NA', 'число Авогадро, 1/моль', '6.02214076e23'],
+  ['R', 'газовая постоянная, Дж/(моль·К)', '8.31446261815324'],
+  ['g', 'ускорение свободного падения, м/с²', '9.80665'],
+  ['G', 'гравитационная постоянная (CODATA 2018)', '6.67430e-11'],
+  ['me', 'масса электрона, кг (CODATA 2018)', '9.1093837015e-31'],
+  ['mp', 'масса протона, кг (CODATA 2018)', '1.67262192369e-27'],
+  ['ε0', 'электрическая постоянная, Ф/м (CODATA 2018)', '8.8541878128e-12'],
+  ['μ0', 'магнитная постоянная, Гн/м (CODATA 2018)', '1.25663706212e-6'],
+  ['atm', 'нормальное давление, Па', '101325'],
+].map(([name, note, raw]) => ({ name, note, val: parsePastedExpression(raw, 10).value }));
+
+const tr = (a, b, c) => '<tr><td>' + a + '</td><td>' + b + '</td>' + (c !== undefined ? '<td>' + c + '</td>' : '') + '</tr>';
+
+function digitGridHtml() {
+  const n = ['ноль', 'один', 'два', 'три', 'четыре', 'пять', '7 на 180°', 'семь', 'восемь', 'девять', '9 на 180°'];
+  return '<div class="digit-grid">' +
+    n.map((t, d) => '<div class="digit-card"><div class="g">' + svgDigit(d) + '</div><div class="m">знак ' + d + '</div><div class="n">' + t + '</div></div>').join('') +
+    '</div>';
+}
+
+const MANUAL_TABS = [
+  {
+    id: 'start',
+    title: 'Начало',
+    render: () =>
+      '<h3>Главное за минуту</h3><div class="card">' +
+      '<p><strong>Система 11.</strong> Основная запись 11-ричная, и числа вводятся в ней. Под числом мелко стоит его 10-ичный перевод; нажмите на него — кратко, подробно или скрыть.</p>' +
+      '<p><strong>2nd</strong> включает вторые функции — маленькие надписи в углах клавиш. Клавиша остаётся включённой, пока вы её не выключите.</p>' +
+      '<p><strong>Большое число</strong> — нажмите на него, откроется окно: скопировать число или выражение (в 11 или в 10) и вставить своё. Вставка по умолчанию 11-ричная, переключатель в окне.</p>' +
+      '<p><strong>K</strong> — константы и <strong>Ans</strong> (результат последнего «=»). <strong>?</strong> — эта справка.</p>' +
+      '<p>В левом верхнем углу: единица угла (440° или РАД; нажмите, чтобы сменить), метка <strong>M</strong> (в памяти есть число) и <strong>Σn</strong> (в выборке n чисел; нажмите, чтобы посмотреть).</p>' +
+      '</div><h3>Куда дальше</h3><ul>' +
+      '<li><strong>Цифры 11</strong> — как выглядят знаки и как считать дальше.</li>' +
+      '<li><strong>Словарь клавиш</strong> — что делает каждая клавиша и её 2nd.</li>' +
+      '<li><strong>Дроби и экран</strong> — период, многоточие, копирование и вставка.</li>' +
+      '<li><strong>Константы K и память</strong> — как добавить константу и какие клавиши работают на ПК.</li></ul>',
+  },
+  {
+    id: 'digits',
+    title: 'Цифры 11',
+    render: () =>
+      '<h3>Одиннадцать цифр</h3><p>В системе <strong>11 цифр</strong> (0–10): 6 получается поворотом семёрки на 180°, а 10 — поворотом девятки на 180°.</p>' +
+      digitGridHtml() +
+      '<div class="card"><p><strong>Счёт дальше:</strong> ' + b11('10') + ' = 11, ' + b11('11') + ' = 12, ' + b11('40') + ' = 44, ' + b11('100') + ' = 121. На ПК знак 10 вводит <kbd>A</kbd>, а шесть — <kbd>L</kbd> (или <kbd>6</kbd>); при копировании и вставке используются симметричные буквы <strong>A</strong> = 10 и <strong>L</strong> = 6.</p></div>',
+  },
+  {
+    id: 'keys',
+    title: 'Словарь клавиш',
+    render: () =>
+      '<p>Через косую черту — первая и вторая (2nd) функции клавиши. Примеры здесь в привычной записи, цифры 0–9 те же.</p><table><tr><th>Клавиша</th><th>Что делает</th></tr>' +
+      tr('C', 'очистить всё') +
+      tr('⌫', 'стереть последнюю цифру') +
+      tr('2nd', 'включает вторую функцию клавиш (маленькая надпись в углу)') +
+      tr('±  /  z̄', 'сменить знак. 2nd (в ландшафте): комплексно сопряжённое число, у него меняется знак мнимой части: 3+4i → 3−4i') +
+      tr('⌊x⌋  /  {x}', 'целая часть (вниз) и дробная часть: ⌊3.7⌋ = 3, {3.7} = 0.7') +
+      tr('÷  /  mod', 'деление и остаток от деления: 7 mod 3 = 1') +
+      tr('|z|  /  arg', 'модуль и угол. Модуль — это длина числа: |−5| = 5, |3+4i| = 5. Угол показывает направление числа на плоскости') +
+      tr('Re  /  Im', 'вещественная и мнимая часть: у 3+4i это 3 и 4') +
+      tr('π  /  i', 'число π и мнимая единица i, у которой i² = −1') +
+      tr('1/x  /  n!', 'обратное число и факториал: 5! = 5·4·3·2·1') +
+      tr('x²  /  xʸ', 'квадрат и степень: 2 xʸ 3 = 8') +
+      tr('√  /  ʸ√x', 'корень и корень любой степени: 8 ʸ√x 3 = 2') +
+      tr('ln  /  eˣ', 'натуральный логарифм и обратная ему функция') +
+      tr('logᵧx  /  p<sup>k</sup>', 'логарифм числа по основанию: 8 logᵧx 2 = 3, потому что 2³ = 8. Сначала число, потом основание. 2nd — разложение на простые множители, например 36 → 2² × 3². Для целых и дробей, результат пишется в строке над числом (простые показаны в 11-ричной записи). В окне «Число и выражение на экране» (нажатие на дисплей) разложение можно скопировать кнопками «Выражение 10» / «Выражение 11», а потом вставить обратно для проверки') +
+      tr('sin cos tan', 'тригонометрия в выбранных единицах угла. 2nd: обратные функции, по значению находят угол') +
+      tr('MR  /  MC', 'MR достать число из памяти, MC стереть память') +
+      tr('M+  /  M−', 'прибавить число с экрана к памяти или вычесть из неё') +
+      tr('Σ+  /  CΣ', 'добавить число в выборку или очистить выборку') +
+      tr('x̄  /  med', 'среднее и медиана. Среднее — сумма, делённая на количество. Медиана — число посередине, когда всё выстроено по порядку') +
+      tr('σ  /  s', 'разброс чисел вокруг среднего. σ — если это все данные, s — если это только выборка из большего') +
+      tr('K', 'окно констант и последнего результата Ans') +
+      '</table><div class="card"><p><strong>Пример для статистики.</strong> Числа 2, 4, 4, 4, 5, 5, 7, 9: после каждого нажмите Σ+, затем x̄ даст 5, а σ даст 2.</p></div>',
+  },
+  {
+    id: 'fractions',
+    title: 'Дроби и экран',
+    render: () =>
+      '<h3>Точные дроби внутри</h3><p>Калькулятор хранит точную дробь <code>p / q</code> на BigInt, поэтому <code>1 ÷ 3 + 1 ÷ 3 + 1 ÷ 3 =</code> ' + b11('1') + '.</p>' +
+      '<table><tr><th>Вид</th><th>Значение</th></tr>' +
+      tr(b11('0.[5]'), 'Черта сверху — период: 1/2 (1/3 = ' + b11('0.[37]') + ', 1/5 = ' + b11('0.[2]') + ').') +
+      tr(b11('0.1'), 'Конечная дробь 1/11.') +
+      tr('<code>…</code>', 'Приближение (√2, π, sin) или длинный период.') +
+      tr('<code>×' + b11('10') + '<sup>e</sup></code>', 'Научная запись от 17 знаков или меньше 10⁻⁶.') +
+      '</table><div class="card"><p><strong>Нажмите на главное число</strong> (или <kbd>Ctrl+V</kbd>) — откроется окно «Число и выражение на экране»: копирование кнопками <strong>Число в 11</strong>, <strong>Число в 10</strong>, <strong>Выражение в 11</strong>, <strong>Выражение в 10</strong> (и точной дроби), а также вставка как чисел (включая <code>a+bi</code>, <code>0.(3)</code>, <code>A</code>/<code>L</code>), так и выражений с <code>* × · ^ ² ³</code> — выражение сразу выводится в верхней строке, а ответ на основном экране.</p>' +
+      '<p><strong>Нажмите на нижнюю строку («= 0»)</strong> — краткий / подробный 10-ичный перевод / скрытие.</p></div>',
+  },
+  {
+    id: 'complex',
+    title: 'Комплексные (i, |z|, arg)',
+    render: () =>
+      '<h3>Числа вида a + bi</h3><p>Каждое число хранится как пара точных дробей <code>a + bi</code>, где <strong>i² = −1</strong>.</p><ul>' +
+      '<li><strong>Корень из −1:</strong> наберите <code>1 ± √</code> — получите ровно <strong><em>i</em></strong> (<code>4 ± √ = 2i</code>, <code>3 + 4i = √ → 2 + i</code>).</li>' +
+      '<li><strong>Ввод i:</strong> <code>2nd → i</code> (на кнопке π) или клавиша <kbd>i</kbd>. Запись <code>3 + 4 i =</code> сразу даёт <code>3 + 4i</code>, а <code>1 / i = −i</code>.</li>' +
+      '<li><strong>Модуль |z|</strong> и <strong>угол arg</strong> (<code>2nd</code> от <code>|z|</code>) — полярные длина и угол числа:</li></ul>' +
+      '<div class="formula">|a + bi| = √(a² + b²)     arg(a + bi) = atan2(b, a) в 440° или РАД</div><ul>' +
+      '<li><strong>Для 0 + 0i:</strong> модуль = <code>0</code>, аргумент <code>arg</code> даёт ошибку (направление нуля не определено).</li>' +
+      '<li><strong>На вещественной оси:</strong> для <code>x &gt; 0</code> угол <code>arg = 0</code>; для <code>x &lt; 0</code> угол равен пол-обороту — <strong>' + b11('220') + '°</strong> (180°) или <strong>π</strong> в РАД.</li>' +
+      '<li><strong>Примеры в 440°:</strong> <code>arg(i) =</code> ' + b11('110') + '°, <code>arg(−i) =</code> −' + b11('110') + '°, <code>arg(1 + i) =</code> ' + b11('60') + '°.</li></ul>' +
+      '<p>На комплексных числах работают <code>+ − × ÷ ± |z| arg 1/x x² xⁿ (n∈ℤ) √ M x̄ K</code>. Тригонометрия, логарифмы, <code>n!</code>, <code>⌊x⌋</code>, <code>{x}</code> и <code>mod</code> оставлены для вещественных чисел.</p>' +
+      '<p><strong>Re</strong> и <strong>Im</strong> (2nd) дают вещественную и мнимую часть, <strong>z̄</strong> (2nd от ±) — сопряжённое число. Если функция не для комплексных чисел, под числом написана причина.</p>',
+  },
+  {
+    id: 'algebra',
+    title: 'Портрет и 2nd',
+    render: () =>
+      '<h3>Целая и дробная часть</h3><p>Любое число = целая часть + дробная часть: <code>3.7 = 3 + 0.7</code>.</p><ul>' +
+      '<li><strong>⌊x⌋</strong> — оставить целую часть, дробную отбросить вниз: ⌊3.7⌋ = 3, ⌊−3.7⌋ = −4.</li>' +
+      '<li><strong>{x}</strong> (2nd) — оставить только дробную часть: {3.7} = 0.7.</li></ul>' +
+      '<h3>Остаток от деления</h3><p><strong>mod</strong> (2nd от ÷): <code>7 mod 3 = 1</code>, потому что 7 = 2·3 + 1.</p>' +
+      '<h3>Скобки, ± и 2nd</h3><p>Цепочки считаются слева направо: после + или − сильный знак сам берёт левую сумму в скобки (<code>1 + 1 + 1 × 3</code> → (1 + 1 + 1) × 3). Кнопка <strong>2nd</strong> залипает: пока она включена, клавиши с надписью в углу работают по этой надписи. Цифры и скобки от неё не меняются.</p>',
+  },
+  {
+    id: 'consts',
+    title: 'Константы K и память',
+    render: () =>
+      '<h3>Окно констант K</h3><div class="card">' +
+      '<p>1. Нажмите <strong>K</strong> на верхней панели (рядом с <code>?</code>). Вверху сразу ваш список — нажмите на любую константу, чтобы мгновенно подставить её в расчёт.</p>' +
+      '<p>2. Ниже можно добавить новую: выберите систему (по умолчанию <strong>11-ричная</strong>; числа из интернета вводите в <strong>10-ичной</strong>, переключатель над полем) и введите число (напр. <code>6.62607015e-34</code>, <code>1/137</code> или <code>3+4i</code>) или нажмите <strong>«С экрана»</strong> — сразу увидите 11-ричный вид.</p>' +
+      '<p>3. Имя (по умолчанию <code>K1</code>, <code>K2</code>…) и описание задаются по желанию.</p>' +
+      '<p>4. Кнопка <strong>«Сохранить файл с константами»</strong> внизу зашивает список внутрь нового <code>calc-11.html</code>.</p>' +
+      '</div><h3>Память и клавиши ПК</h3>' +
+      '<p>В ландшафте всегда под рукой <strong>MC</strong>, <strong>MR</strong> и <strong>M+ ↔ M−</strong>. На ПК: <kbd>0–9</kbd> <kbd>A</kbd>(10) <kbd>L</kbd>(6) <kbd>i</kbd> <kbd>+−*/^</kbd> <kbd>()</kbd> <kbd>!</kbd> <kbd>_</kbd>(±) <kbd>p</kbd>(π) <kbd>k</kbd>(K) <kbd>Enter</kbd> <kbd>Esc</kbd>(C) <kbd>?</kbd> <kbd>Ctrl+V</kbd>.</p>' +
+      '<p>В окне K сверху: <strong>Ans</strong> — результат последнего «=», затем готовые константы (c, h, qe, kB, NA, R, g, G и другие), затем ваши. Нажмите на любую, и она встанет на экран в 11-ричной записи.</p>',
+  },
+  {
+    id: 'eng',
+    title: 'Углы 440° и функции',
+    render: () =>
+      '<h3>Порядок аргументов: сначала x, потом y</h3><ul>' +
+      '<li><strong>1/x ↔ n!</strong> — обратное число и факториал (<code>5! =</code> ' + b11('AA') + ', только для целых неотрицательных вещественных).</li>' +
+      '<li><strong>log<sub>y</sub>x</strong> — логарифм числа <em>x</em> по основанию <em>y</em>: <code>8 log<sub>y</sub>x 2 = 3</code> (над числом <code>log₂(8) = 3</code>).</li>' +
+      '<li><strong><sup>y</sup>√x</strong> (<code>2nd</code> от √) = x<sup>1/y</sup>: <code>8 <sup>y</sup>√x 3 = 2</code>.</li>' +
+      '<li><strong>xʸ</strong> (<code>2nd</code> от x²): <code>2 xʸ 3 = 8</code>; <strong>ln</strong> ↔ <strong>eˣ</strong>; <strong>|z| ↔ arg</strong>.</li></ul>' +
+      '<h3>Круг ' + b11('440') + '° и РАД</h3><p>Нажмите на угол вверху для смены <strong>' + b11('440') + '°</strong> (528₁₀) и <strong>РАД</strong> (единица угла также используется в <code>arg</code>):</p>' +
+      '<table><tr><th>Угол</th><th>В ' + b11('440') + '°</th><th>Радианы</th></tr>' +
+      tr('15° / 30°', b11('20') + '° / <strong>' + b11('40') + '°</strong>', 'π/12 / π/6 (sin = ' + b11('0.[5]') + ')') +
+      tr('45° / 60°', b11('60') + '° / ' + b11('80') + '°', 'π/4 / π/3') +
+      tr('90° / 180°', '<strong>' + b11('110') + '°</strong> / ' + b11('220') + '°', 'π/2 / π') +
+      tr('360°', '<strong>' + b11('440') + '°</strong>', '2π') +
+      '</table>',
+  },
+  {
+    id: 'stats',
+    title: 'Статистика и формулы',
+    render: () =>
+      '<h3>Как считать на практике</h3><div class="card">' +
+      '<p>1. Число → <strong>Σ+</strong> (над экраном <code>Σ1 ← число</code>, в углу счётчик <code>Σ1</code>). Нажмите на <code>Σn</code> в углу, чтобы посмотреть список или удалить опечатку.</p>' +
+      '<p>2. Нажмите <strong>x̄</strong>, <strong>σ</strong> (или через <code>2nd</code>: <strong>med</strong>, <strong>s</strong>, <strong>CΣ</strong>).</p>' +
+      '</div><h3>Формулы показателей</h3><div class="formula">x̄ = (x₁ + x₂ + … + xₙ) / n</div>' +
+      '<p><strong>med — медиана (50%-й квантиль Q₀.₅):</strong> числа сортируются x₍₁₎ ≤ x₍₂₎ ≤ … ≤ x₍ₙ₎.</p>' +
+      '<div class="formula">Квантиль порядка p (0 ≤ p ≤ 1): позиция k = p · (n + 1)<br>Целое k → x₍k₎; между m и m+1 → x₍ₘ₎ + {k}·(x₍ₘ₊₁₎ − x₍ₘ₎)<br>Медиана (p = 0.5): нечёт. n → x₍(n+1)/2₎; чёт. n → (x₍n/2₎ + x₍n/2+1₎) / 2</div>' +
+      '<p><strong>σ</strong> — отклонение совокупности (на <em>n</em>); <strong>s</strong> — выборочное при <em>n ≥ 2</em> (поправка Бесселя <em>n − 1</em>):</p>' +
+      '<div class="formula">σ = √[ Σ(xᵢ − x̄)² / n ]     s = √[ Σ(xᵢ − x̄)² / (n − 1) ]</div>',
+  },
+];
+
+/* === 1. СОСТОЯНИЕ И ХРАНЕНИЕ КОНСТАНТ === */
+/* Все нажатия меняют только state, а render() перерисовывает экран по state. */
+const OP_SYM = { '+': '+', '-': '−', '*': '×', '/': '÷', '^': '^', r: 'ʸ√', log: 'logᵧ', mod: 'mod' };
+const OP_PREC = { '+': 1, '-': 1, '*': 2, '/': 2, mod: 2, '^': 3, r: 3, log: 3 };
+const loadMod = (k, m) => {
+  try { return Number(localStorage.getItem(k) || 0) % m; } catch { return 0; }
+};
+const emptyTyped = () => ({ neg: false, whole: [], frac: [], dot: false });
+
+function normalizeConstItem(c) {
+  if (c && c.re && c.im) return c;
+  return {
+    name: c.name,
+    note: c.note || '',
+    re: { num: String(c.num || '0'), den: String(c.den || '1'), approx: Boolean(c.approx) },
+    im: { num: '0', den: '1', approx: false },
+  };
+}
+
+function loadConstantsState() {
+  let fileData = { updatedAt: 0, items: [] };
+  let localData = { updatedAt: 0, items: [] };
+  try {
+    const el = document.getElementById('saved-constants');
+    if (el && el.textContent.trim()) {
+      const p = JSON.parse(el.textContent);
+      if (p && Array.isArray(p.items)) fileData = p;
+    }
+  } catch {}
+  try {
+    const raw = localStorage.getItem('k11_constants');
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && Array.isArray(p.items)) localData = p;
+    }
+  } catch {}
+  const chosen = Number(localData.updatedAt || 0) > Number(fileData.updatedAt || 0) ? localData : fileData;
+  return { updatedAt: Number(chosen.updatedAt || 0), items: chosen.items.map(normalizeConstItem) };
+}
+
+const initConst = loadConstantsState();
+
+const state = {
+  typed: emptyTyped(),
+  isTyping: true,
+  leftOp: null,
+  pendingOp: null,
+  repeatOp: null,
+  repeatVal: null,
+  shown: CZERO,
+  lastAns: null,
+  errMsg: '',
+  isSecondOn: false,
+  hasError: false,
+  histHtml: '',
+  hist10: '',
+  hist11: '',
+  exprHtml: '',
+  expr10: '',
+  expr11: '',
+  minPrec: Infinity,
+  hasOp: false,
+  hasVal: false,
+  opHtml: null,
+  op10: null,
+  op11: null,
+  stack: [],
+  memory: CZERO,
+  statData: [],
+  angleMode: loadMod('k11_angle_v2', 2),
+  decMode: loadMod('k11_dec', 3),
+  constants: initConst.items,
+  constantsUpdatedAt: initConst.updatedAt,
+};
+
+function clearExprState() {
+  state.leftOp = null;
+  state.pendingOp = null;
+  state.exprHtml = '';
+  state.expr10 = '';
+  state.expr11 = '';
+  state.minPrec = Infinity;
+  state.repeatOp = null;
+  state.repeatVal = null;
+  state.hasOp = false;
+  state.hasVal = false;
+  state.opHtml = null;
+  state.op10 = null;
+  state.op11 = null;
+  state.histHtml = '';
+  state.hist10 = '';
+  state.hist11 = '';
+}
+
+function getTypedValue() {
+  let n = 0n;
+  let d = 1n;
+  for (const x of state.typed.whole) n = n * BASE + BigInt(x);
+  for (const x of state.typed.frac) {
+    n = n * BASE + BigInt(x);
+    d *= BASE;
+  }
+  return cx(frac(state.typed.neg ? -n : n, d));
+}
+
+const renderTypedHtml = () => (state.typed.neg ? MINUS_GLYPH : '') +
+  (state.typed.whole.length ? state.typed.whole.map(svgDigit).join('') : svgDigit(0)) +
+  (state.typed.dot ? DOT_GLYPH : '') +
+  state.typed.frac.map(svgDigit).join('');
+
+const getActiveValue = () => (state.isTyping ? getTypedValue() : state.shown);
+
+function startFreshInput() {
+  state.hasOp = false;
+  state.hasVal = false;
+  state.opHtml = null;
+  state.op10 = null;
+  state.op11 = null;
+  state.histHtml = '';
+  state.hist10 = '';
+  state.hist11 = '';
+  if (state.hasError) {
+    state.hasError = false;
+    clearExprState();
+    state.typed = emptyTyped();
+    state.isTyping = true;
+    return;
+  }
+  if (!state.isTyping) {
+    state.typed = emptyTyped();
+    state.isTyping = true;
+    state.repeatOp = null;
+    state.repeatVal = null;
+  }
+}
+
+/* === 2. ЕДИНИЦЫ УГЛА И ТРИГОНОМЕТРИЯ === */
+const ANGLE_MODES = [
+  { circle: 528, label: () => renderB11Int(528n) + '°' },
+  { circle: null, label: () => 'РАД' },
+];
+
+const {
+  sine,
+  cosine,
+  tangent,
+  arcSine,
+  arcCosine,
+  arcTangent,
+  cArg,
+} = createTrig(() => ANGLE_MODES[state.angleMode].circle);
+
+/* === 3. НАЖАТИЯ: КЛАВИШИ, МНИМАЯ ЕДИНИЦА i, АВТОСКОБКИ, ПАМЯТЬ === */
+function pressDigit(d) {
+  startFreshInput();
+  if (state.typed.whole.length + state.typed.frac.length >= MAX_DIGITS) return;
+  if (state.typed.dot) state.typed.frac.push(d);
+  else if (state.typed.whole.length === 1 && state.typed.whole[0] === 0) state.typed.whole = [d];
+  else state.typed.whole.push(d);
+  render();
+}
+
+function pressDecimalPoint() {
+  startFreshInput();
+  state.typed.dot = true;
+  render();
+}
+
+function pressBackspace() {
+  if (state.hasError || !state.isTyping) return;
+  state.histHtml = '';
+  state.hist10 = '';
+  state.hist11 = '';
+  if (state.typed.frac.length > 0) state.typed.frac.pop();
+  else if (state.typed.dot) state.typed.dot = false;
+  else if (state.typed.whole.length > 0) state.typed.whole.pop();
+  else if (state.typed.neg) state.typed.neg = false;
+  render();
+}
+
+function pressNegate() {
+  if (state.hasError) return;
+  if (state.isTyping) {
+    state.typed.neg = !state.typed.neg;
+  } else if (state.pendingOp && !state.hasOp) {
+    state.typed = { neg: true, whole: [], frac: [], dot: false };
+    state.isTyping = true;
+  } else {
+    state.shown = cNeg(state.shown);
+    state.repeatOp = null;
+    state.repeatVal = null;
+    state.histHtml = '';
+    state.hist10 = '';
+    state.hist11 = '';
+    if (state.opHtml) {
+      state.opHtml = state.opHtml.startsWith('−') ? state.opHtml.slice(1) : '−' + state.opHtml;
+      if (state.op10) state.op10 = state.op10.startsWith('-') ? state.op10.slice(1) : '-' + state.op10;
+      if (state.op11) state.op11 = state.op11.startsWith('-') ? state.op11.slice(1) : '-' + state.op11;
+    }
+  }
+  render();
+}
+
+function pressClear() {
+  clearExprState();
+  state.stack = [];
+  state.shown = CZERO;
+  state.typed = emptyTyped();
+  state.isTyping = true;
+  state.hasError = false;
+  render();
+}
+
+function pressImaginary() {
+  if (state.hasError) return;
+  if (state.isTyping) {
+    const hasDigits = state.typed.whole.length > 0 || state.typed.dot;
+    if (hasDigits) {
+      enterConst(cx(frac(0n), getTypedValue().re), null);
+      return;
+    }
+    if (state.typed.neg) {
+      enterConst(cx(frac(0n), frac(-1n)), null);
+      return;
+    }
+  }
+  enterConst(CI, '<span class="imag-unit">i</span>', 'i', 'i');
+}
+
+function applyUnary(fn) {
+  if (state.hasError) return;
+  state.repeatOp = null;
+  state.repeatVal = null;
+  try {
+    state.shown = fn(getActiveValue());
+    state.isTyping = false;
+    state.opHtml = null;
+    state.op10 = null;
+    state.op11 = null;
+    state.hasOp = state.pendingOp !== null;
+    state.hasVal = true;
+    state.histHtml = '';
+    state.hist10 = '';
+    state.hist11 = '';
+  } catch (e) {
+    showError(e);
+  }
+  render();
+}
+
+const needBrackets = (lp, next) => lp < OP_PREC[next] || (lp === 3 && OP_PREC[next] === 3);
+const leftExprHtml = (op) => (needBrackets(state.minPrec, op) ? '(' + state.exprHtml + ')' : state.exprHtml);
+const leftExprPlain = (op, base) => {
+  const s = base === 10 ? state.expr10 : state.expr11;
+  return needBrackets(state.minPrec, op) ? '(' + s + ')' : s;
+};
+
+function curOpHtml(z) {
+  if (state.opHtml && !state.isTyping) return state.opHtml;
+  const s = formatBase11(z);
+  return (z.re.num !== 0n && z.im.num !== 0n) ? '(' + s + ')' : s;
+}
+
+function curOpPlain(z, base) {
+  if (state.opHtml && !state.isTyping) {
+    const s = base === 10 ? state.op10 : state.op11;
+    if (s) return s;
+  }
+  return formatPlainExprVal(z, base);
+}
+
+const formatBinaryHtml = (lHtml, op, rHtml) => (op === 'log' ? 'log<sub>' + rHtml + '</sub>(' + lHtml + ')' : lHtml + ' ' + OP_SYM[op] + ' ' + rHtml);
+
+function formatBinaryPlain(l, op, r) {
+  if (op === 'log') return 'log_' + (/[\s+\-*/^]/.test(r) ? '(' + r + ')' : r) + '(' + l + ')';
+  if (op === 'r') return l + ' ^ (1 / ' + (/[\s+\-*/^]/.test(r) ? '(' + r + ')' : r) + ')';
+  return l + ' ' + (op === '*' ? '*' : op === '/' ? '/' : op === 'mod' ? 'mod' : op) + ' ' + r;
+}
+
+function pressOperator(nextOp) {
+  if (state.hasError) return;
+  state.repeatOp = null;
+  state.repeatVal = null;
+  if (state.pendingOp && !state.isTyping && !state.hasOp) {
+    state.pendingOp = nextOp;
+    render();
+    return;
+  }
+  try {
+    const a = getActiveValue();
+    const oHtml = curOpHtml(a);
+    const o10 = curOpPlain(a, 10);
+    const o11 = curOpPlain(a, 11);
+    if (state.pendingOp) {
+      const br = needBrackets(state.minPrec, state.pendingOp);
+      state.exprHtml = formatBinaryHtml(leftExprHtml(state.pendingOp), state.pendingOp, oHtml);
+      state.expr10 = formatBinaryPlain(leftExprPlain(state.pendingOp, 10), state.pendingOp, o10);
+      state.expr11 = formatBinaryPlain(leftExprPlain(state.pendingOp, 11), state.pendingOp, o11);
+      state.minPrec = Math.min(br ? Infinity : state.minPrec, OP_PREC[state.pendingOp]);
+      state.leftOp = calc(state.leftOp, state.pendingOp, a);
+    } else {
+      state.exprHtml = oHtml;
+      state.expr10 = o10;
+      state.expr11 = o11;
+      state.minPrec = Infinity;
+      state.leftOp = a;
+    }
+    state.shown = state.leftOp;
+    state.pendingOp = nextOp;
+    state.isTyping = false;
+    state.hasOp = false;
+    state.hasVal = false;
+    state.opHtml = null;
+    state.op10 = null;
+    state.op11 = null;
+    state.histHtml = '';
+    state.hist10 = '';
+    state.hist11 = '';
+  } catch (e) {
+    showError(e);
+  }
+  render();
+}
+
+function pressLeftBracket() {
+  if (state.hasError) return;
+  const t = state.typed;
+  if (state.isTyping && t.neg && t.whole.length === 0 && !t.dot) {
+    state.shown = cx(frac(-1n));
+    state.isTyping = false;
+    state.hasVal = true;
+    pressOperator('*');
+    if (state.hasError) return;
+  } else if ((state.isTyping && (t.whole.length > 0 || t.dot)) || state.hasOp || state.hasVal) {
+    pressOperator('*');
+    if (state.hasError) return;
+  }
+  state.stack.push({
+    leftOp: state.leftOp,
+    pendingOp: state.pendingOp,
+    exprHtml: state.exprHtml,
+    expr10: state.expr10,
+    expr11: state.expr11,
+    minPrec: state.minPrec,
+  });
+  clearExprState();
+  state.typed = emptyTyped();
+  state.isTyping = true;
+  render();
+}
+
+function closeBracket() {
+  const f = state.stack[state.stack.length - 1];
+  try {
+    const a = getActiveValue();
+    const val = state.pendingOp ? calc(state.leftOp, state.pendingOp, a) : a;
+    const html = state.pendingOp ? formatBinaryHtml(leftExprHtml(state.pendingOp), state.pendingOp, curOpHtml(a)) : curOpHtml(a);
+    const p10 = state.pendingOp ? formatBinaryPlain(leftExprPlain(state.pendingOp, 10), state.pendingOp, curOpPlain(a, 10)) : curOpPlain(a, 10);
+    const p11 = state.pendingOp ? formatBinaryPlain(leftExprPlain(state.pendingOp, 11), state.pendingOp, curOpPlain(a, 11)) : curOpPlain(a, 11);
+    state.stack.pop();
+    state.leftOp = f.leftOp;
+    state.pendingOp = f.pendingOp;
+    state.exprHtml = f.exprHtml;
+    state.expr10 = f.expr10;
+    state.expr11 = f.expr11;
+    state.minPrec = f.minPrec;
+    state.shown = val;
+    state.isTyping = false;
+    state.hasOp = true;
+    state.hasVal = true;
+    state.opHtml = '(' + html + ')';
+    state.op10 = '(' + p10 + ')';
+    state.op11 = '(' + p11 + ')';
+    state.histHtml = '';
+    state.hist10 = '';
+    state.hist11 = '';
+  } catch (e) {
+    showError(e);
+  }
+}
+
+function pressRightBracket() {
+  if (!state.hasError && state.stack.length > 0) {
+    closeBracket();
+    render();
+  }
+}
+
+const openBracketsHtml = () => state.stack
+  .map((f) => (!f.pendingOp ? '(' : (needBrackets(f.minPrec, f.pendingOp) ? '(' + f.exprHtml + ')' : f.exprHtml) + ' ' + OP_SYM[f.pendingOp] + ' ('))
+  .join(' ');
+
+function pendingExprHtml() {
+  const open = openBracketsHtml();
+  const cur = state.pendingOp && state.leftOp !== null ? leftExprHtml(state.pendingOp) + ' ' + OP_SYM[state.pendingOp] : '';
+  return open + (open && cur ? ' ' : '') + cur;
+}
+
+function enterConst(val, html, p10 = null, p11 = null) {
+  if (state.hasError) return;
+  state.repeatOp = null;
+  state.repeatVal = null;
+  state.shown = val;
+  state.isTyping = false;
+  state.hasOp = state.pendingOp !== null;
+  state.hasVal = true;
+  state.opHtml = html;
+  state.op10 = p10;
+  state.op11 = p11;
+  state.histHtml = '';
+  state.hist10 = '';
+  state.hist11 = '';
+  render();
+}
+
+const pressPi = () => enterConst(PI, 'π', 'pi', 'pi');
+const pressMR = () => enterConst(state.memory, 'M', formatPlainExprVal(state.memory, 10), formatPlainExprVal(state.memory, 11));
+
+const FACTOR_MSG = {
+  'Real only': 'разложение только для вещественных чисел',
+  'Factor approx': 'число приближённое, разложить нельзя',
+  'Factor zero': 'у нуля нет разложения',
+  'Factor big': 'число слишком велико для разложения',
+};
+
+function pressFactor() {
+  if (state.hasError) return;
+  const z = getActiveValue();
+  const pend = pendingExprHtml();
+  let out;
+  let f10 = '';
+  let f11 = '';
+  try {
+    const f = factorizeValue(z);
+    out = formatBase11(z) + ' = ' + formatFactorsHtml(f);
+    f10 = formatFactorsPlain(f, 10);
+    f11 = formatFactorsPlain(f, 11);
+  } catch (e) {
+    out = esc(FACTOR_MSG[e.message] || 'разложить нельзя');
+  }
+  if (state.isTyping) {
+    state.shown = z;
+    state.isTyping = false;
+    state.hasVal = true;
+    if (state.pendingOp !== null) state.hasOp = true;
+  }
+  state.histHtml = pend ? pend + ' · ' + out : out;
+  state.hist10 = f10;
+  state.hist11 = f11;
+  render();
+}
+
+function changeMemory(fn) {
+  if (state.hasError) return;
+  try {
+    const a = getActiveValue();
+    state.memory = fn(state.memory, a);
+    state.shown = a;
+    state.isTyping = false;
+    state.hasOp = state.pendingOp !== null;
+    state.hasVal = true;
+    state.opHtml = null;
+    state.op10 = null;
+    state.op11 = null;
+  } catch (e) {
+    showError(e);
+  }
+  render();
+}
+
+function pressStatAdd() {
+  if (state.hasError) return;
+  try {
+    const a = getActiveValue();
+    state.statData.push(a);
+    state.shown = a;
+    state.isTyping = false;
+    state.hasOp = state.pendingOp !== null;
+    state.hasVal = true;
+    state.opHtml = null;
+    state.op10 = null;
+    state.op11 = null;
+    if (state.pendingOp === null && state.stack.length === 0) {
+      state.histHtml = 'Σ' + renderB11Int(BigInt(state.statData.length)) + ' ← ' + formatBase11(a);
+      state.hist10 = '';
+      state.hist11 = '';
+    }
+  } catch (e) {
+    showError(e);
+  }
+  render();
+}
+
+function pressStatClear() {
+  state.statData = [];
+  if (state.histHtml.startsWith('Σ')) {
+    state.histHtml = '';
+    state.hist10 = '';
+    state.hist11 = '';
+  }
+  render();
+}
+
+const pressStat = (fn, html) => {
+  if (!state.hasError) {
+    try {
+      const v = fn();
+      enterConst(v, html, formatPlainExprVal(v, 10), formatPlainExprVal(v, 11));
+    } catch (e) {
+      showError(e);
+      render();
+    }
+  }
+};
+
+const cycleAngleMode = () => {
+  state.angleMode = (state.angleMode + 1) % ANGLE_MODES.length;
+  try { localStorage.setItem('k11_angle_v2', String(state.angleMode)); } catch {}
+  render();
+};
+
+function pressEquals() {
+  if (state.hasError) return;
+  while (state.stack.length > 0) {
+    closeBracket();
+    if (state.hasError) {
+      render();
+      return;
+    }
+  }
+  try {
+    if (state.pendingOp) {
+      const r = getActiveValue();
+      const res = calc(state.leftOp, state.pendingOp, r);
+      const op = state.pendingOp;
+      const hist = formatBinaryHtml(leftExprHtml(op), op, curOpHtml(r)) + ' =';
+      const h10 = formatBinaryPlain(leftExprPlain(op, 10), op, curOpPlain(r, 10));
+      const h11 = formatBinaryPlain(leftExprPlain(op, 11), op, curOpPlain(r, 11));
+      clearExprState();
+      state.histHtml = hist;
+      state.hist10 = h10;
+      state.hist11 = h11;
+      state.repeatOp = op;
+      state.repeatVal = r;
+      state.shown = res;
+      state.isTyping = false;
+    } else if (state.repeatOp !== null && !state.isTyping) {
+      const res = calc(state.shown, state.repeatOp, state.repeatVal);
+      state.histHtml = formatBinaryHtml(curOpHtml(state.shown), state.repeatOp, curOpHtml(state.repeatVal)) + ' =';
+      state.hist10 = formatBinaryPlain(curOpPlain(state.shown, 10), state.repeatOp, curOpPlain(state.repeatVal, 10));
+      state.hist11 = formatBinaryPlain(curOpPlain(state.shown, 11), state.repeatOp, curOpPlain(state.repeatVal, 11));
+      state.shown = res;
+    } else if (state.opHtml) {
+      state.histHtml = state.opHtml + ' =';
+      state.hist10 = state.op10 || formatPlainExprVal(state.shown, 10);
+      state.hist11 = state.op11 || formatPlainExprVal(state.shown, 11);
+    } else {
+      return;
+    }
+  } catch (e) {
+    state.repeatOp = null;
+    state.repeatVal = null;
+    showError(e);
+  }
+  if (!state.hasError) state.lastAns = state.shown;
+  state.hasOp = false;
+  state.hasVal = false;
+  state.opHtml = null;
+  state.op10 = null;
+  state.op11 = null;
+  render();
+}
+
+function showError(e) {
+  state.errMsg = (e && ERR_TEXT[e.message]) || 'ошибка';
+  state.hasError = true;
+  state.stack = [];
+  clearExprState();
+  state.isTyping = false;
+}
+
+function cycleDecimalMode() {
+  state.decMode = (state.decMode + 1) % 3;
+  try { localStorage.setItem('k11_dec', String(state.decMode)); } catch {}
+  render();
+}
+
+/* === 4. ЭКРАН === */
+const screenBox = document.getElementById('display');
+const displayTop = document.getElementById('display-top');
+const expressionLine = document.getElementById('expression');
+const resultLine = document.getElementById('main-display');
+const decimalLine = document.getElementById('decimal-hint');
+const keypadBlock = document.getElementById('keypad');
+const cornerIndicator = document.getElementById('status');
+const memBadge = document.getElementById('mem-badge');
+const statBadge = document.getElementById('stat-badge');
+
+function fitWidth(el, maxPx, minPx) {
+  let fs = maxPx;
+  el.style.fontSize = fs + 'px';
+  if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth) {
+    fs = Math.max(minPx, Math.floor(fs * (el.clientWidth / el.scrollWidth) * 0.96));
+    el.style.fontSize = fs + 'px';
+    while (fs > minPx && el.scrollWidth > el.clientWidth) {
+      fs -= 2;
+      el.style.fontSize = fs + 'px';
+    }
+  }
+}
+
+function renderExpressionLine() {
+  if (state.hasError) expressionLine.innerHTML = '';
+  else if (state.histHtml) expressionLine.innerHTML = state.histHtml;
+  else expressionLine.innerHTML = pendingExprHtml();
+  const maxPx = screenBox.clientHeight < 135 ? 16 : 20;
+  expressionLine.classList.remove('is-wrapped');
+  expressionLine.style.maxHeight = '';
+  fitWidth(expressionLine, maxPx, 13);
+  if (expressionLine.scrollWidth > expressionLine.clientWidth) {
+    expressionLine.classList.add('is-wrapped');
+    expressionLine.style.maxHeight = (parseFloat(getComputedStyle(expressionLine).fontSize) * 1.3 * 3 + 4) + 'px';
+    expressionLine.scrollTop = expressionLine.scrollHeight;
+  }
+  expressionLine.scrollLeft = 0;
+}
+
+function fitMainNumber(maxFont, availH) {
+  const box = resultLine;
+  const absMin = Math.min(26, maxFont);
+  const comfMin = Math.min(34, maxFont);
+  box.classList.remove('is-wrapped');
+  box.style.maxHeight = '';
+  fitWidth(box, maxFont, comfMin);
+  if (box.scrollWidth <= box.clientWidth) {
+    box.scrollLeft = 0;
+    return;
+  }
+  box.classList.add('is-wrapped');
+  box.style.maxHeight = availH + 'px';
+  let fs = comfMin;
+  box.style.fontSize = fs + 'px';
+  while (fs > absMin && box.scrollHeight > box.clientHeight + 1) {
+    fs -= 2;
+    box.style.fontSize = Math.max(absMin, fs) + 'px';
+  }
+  box.scrollLeft = 0;
+  box.scrollTop = state.isTyping ? box.scrollHeight : 0;
+}
+
+function renderBadges() {
+  cornerIndicator.innerHTML = ANGLE_MODES[state.angleMode].label();
+  memBadge.hidden = state.memory.re.num === 0n && state.memory.im.num === 0n;
+  const n = state.statData.length;
+  statBadge.hidden = n === 0;
+  statBadge.innerHTML = n ? '· Σ' + renderB11Int(BigInt(n)) : '';
+}
+
+function renderDecimalLine() {
+  decimalLine.classList.toggle('is-full', !state.hasError && state.decMode === 1);
+  decimalLine.classList.toggle('is-muted', !state.hasError && state.decMode === 2);
+  if (state.hasError) decimalLine.textContent = state.errMsg || 'ошибка';
+  else if (state.decMode === 2) decimalLine.textContent = '10-ичная скрыта';
+  else decimalLine.innerHTML = formatDecimal(getActiveValue(), state.decMode === 1);
+}
+
+function renderMainLine() {
+  resultLine.innerHTML = state.hasError ? '∅' : state.isTyping ? renderTypedHtml() : formatBase11(state.shown);
+}
+
+function fitMainLine() {
+  const st = getComputedStyle(screenBox);
+  const padV = (parseFloat(st.paddingTop) || 0) + (parseFloat(st.paddingBottom) || 0);
+  const availH = Math.max(36, screenBox.clientHeight - padV - displayTop.offsetHeight - expressionLine.offsetHeight - decimalLine.offsetHeight - 8);
+  fitMainNumber(Math.min(72, Math.max(26, Math.floor(availH / 1.32))), availH);
+}
+
+function render() {
+  renderBadges();
+  renderDecimalLine();
+  renderExpressionLine();
+  renderMainLine();
+  fitMainLine();
+}
+
+/* === 5. КЛАВИАТУРА === */
+const un = (fn) => () => applyUnary(fn);
+const op = (s) => () => pressOperator(s);
+
+const KEYPAD_LAYOUT = [
+  { area: 'clear', label: 'C', cls: 'key-clear', action: pressClear },
+  { area: 'lpar', label: '(', action: pressLeftBracket },
+  { area: 'rpar', label: ')', action: pressRightBracket },
+  { area: 'backspace', label: '⌫', action: pressBackspace },
+  { area: 'shift', label: '2nd', cls: 'key-op key-shift', action: () => { state.isSecondOn = !state.isSecondOn; } },
+  { area: 'negate', label: '±', second: 'z̄', engSecond: true, action: pressNegate, secondAction: un(cConj) },
+  { area: 'floor', label: '⌊x⌋', second: '{x}', action: un(floorCx), secondAction: un(fracPartCx) },
+  { area: 'div', label: '÷', second: 'mod', action: op('/'), secondAction: op('mod') },
+  { area: 'd8', digit: 8 },
+  { area: 'd9', digit: 9 },
+  { area: 'd10', digit: 10 },
+  { area: 'mul', label: '×', action: op('*') },
+  { area: 'd5', digit: 5 },
+  { area: 'd6', digit: 6 },
+  { area: 'd7', digit: 7 },
+  { area: 'sub', label: '−', action: op('-') },
+  { area: 'd2', digit: 2 },
+  { area: 'd3', digit: 3 },
+  { area: 'd4', digit: 4 },
+  { area: 'add', label: '+', action: op('+') },
+  { area: 'dot', label: '.', cls: '', action: pressDecimalPoint },
+  { area: 'd0', digit: 0 },
+  { area: 'd1', digit: 1 },
+  { area: 'eq', label: '=', cls: 'key-equals', action: pressEquals },
+
+  { area: 're', eng: 1, label: 'Re', second: 'Im', action: un(cRe), secondAction: un(cIm) },
+  { area: 'mr', eng: 1, label: 'MR', second: 'MC', action: pressMR, secondAction: () => { state.memory = CZERO; render(); } },
+  { area: 'mplus', eng: 1, label: 'M+', second: 'M−', action: () => changeMemory(cAdd), secondAction: () => changeMemory(cSub) },
+  { area: 'pi', eng: 1, label: 'π', second: 'i', action: pressPi, secondAction: pressImaginary },
+  { area: 'sin', eng: 1, label: 'sin', second: 'sin⁻¹', action: un(sine), secondAction: un(arcSine) },
+  { area: 'cos', eng: 1, label: 'cos', second: 'cos⁻¹', action: un(cosine), secondAction: un(arcCosine) },
+  { area: 'tan', eng: 1, label: 'tan', second: 'tan⁻¹', action: un(tangent), secondAction: un(arcTangent) },
+  { area: 'modz', eng: 1, label: '|z|', second: 'arg', action: un(cModulus), secondAction: un(cArg) },
+  { area: 'ln', eng: 1, label: 'ln', second: 'eˣ', action: un(naturalLog), secondAction: un(exponent) },
+  { area: 'log', eng: 1, labelHtml: 'log<sub>y</sub>x', secondHtml: 'p<sup>k</sup>', action: op('log'), secondAction: pressFactor },
+  { area: 'square', eng: 1, label: 'x²', second: 'xʸ', action: un((z) => cMul(z, z)), secondAction: op('^') },
+  { area: 'sqrt', eng: 1, label: '√', secondHtml: '<sup>y</sup>√x', action: un(cSqrt), secondAction: op('r') },
+  { area: 'stat', eng: 1, label: 'Σ+', second: 'CΣ', action: pressStatAdd, secondAction: pressStatClear },
+  { area: 'mean', eng: 1, label: 'x̄', second: 'med', action: () => pressStat(() => statMean(state.statData), 'x̄'), secondAction: () => pressStat(() => statMedian(state.statData), 'med') },
+  { area: 'std', eng: 1, label: 'σ', second: 's', action: () => pressStat(() => statDev(state.statData, false), 'σ'), secondAction: () => pressStat(() => statDev(state.statData, true), 's') },
+  { area: 'inv', eng: 1, label: '1/x', second: 'n!', action: un((z) => cDiv(CONE, z)), secondAction: un(cFactorial) },
+];
+
+const keyButtons = [];
+const ENG_QUERY = window.matchMedia('(orientation:landscape) and (min-width:640px)');
+const secondAvailable = (cfg) => Boolean((cfg.second || cfg.secondHtml) && !(cfg.engSecond && !ENG_QUERY.matches));
+
+function pressKey(cfg) {
+  if (state.isSecondOn && cfg.secondAction && secondAvailable(cfg)) cfg.secondAction();
+  else cfg.action();
+  updateSecondLabels();
+}
+
+function bindKeyPress(btn, fn) {
+  btn.addEventListener('pointerdown', () => {
+    btn.classList.add('is-down');
+    btn.blur();
+    fn();
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+    btn.addEventListener(ev, () => btn.classList.remove('is-down'));
+  }
+  btn.addEventListener('click', (e) => {
+    if (e.detail === 0) fn();
+  });
+}
+
+function buildKeypad() {
+  for (const cfg of KEYPAD_LAYOUT) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.area = cfg.area;
+    if (cfg.digit !== undefined) {
+      btn.innerHTML = svgDigit(cfg.digit);
+      btn.setAttribute('aria-label', 'Цифра ' + cfg.digit);
+      bindKeyPress(btn, () => pressDigit(cfg.digit));
+    } else {
+      btn.className = cfg.eng ? 'key-op key-eng' : (cfg.cls !== undefined ? cfg.cls : 'key-op');
+      if (cfg.engSecond) btn.classList.add('eng-second');
+      btn.innerHTML = '<span class="key-main"></span>' + ((cfg.second || cfg.secondHtml) ? '<span class="key-hint"></span>' : '');
+      bindKeyPress(btn, () => pressKey(cfg));
+    }
+    keypadBlock.appendChild(btn);
+    keyButtons.push({ button: btn, cfg });
+  }
+}
+
+function updateSecondLabels() {
+  for (const { button, cfg } of keyButtons) {
+    if (cfg.digit !== undefined) continue;
+    const isSec = Boolean(state.isSecondOn && secondAvailable(cfg));
+    const main = button.querySelector('.key-main');
+    if (isSec) {
+      if (cfg.secondHtml) main.innerHTML = cfg.secondHtml;
+      else main.textContent = cfg.second;
+    } else if (cfg.labelHtml) {
+      main.innerHTML = cfg.labelHtml;
+    } else {
+      main.textContent = cfg.label;
+    }
+    const hint = button.querySelector('.key-hint');
+    if (hint) {
+      if (isSec) {
+        if (cfg.labelHtml) hint.innerHTML = cfg.labelHtml;
+        else hint.textContent = cfg.label;
+      } else {
+        if (cfg.secondHtml) hint.innerHTML = cfg.secondHtml;
+        else hint.textContent = cfg.second;
+      }
+    }
+    button.classList.toggle('is-sec', isSec);
+    if (cfg.area === 'shift') button.classList.toggle('is-active', state.isSecondOn);
+  }
+}
+
+/* === 6. КОНСТАНТЫ, ЭКСПОРТ, БУФЕР ОБМЕНА, МОДАЛЬНЫЕ ОКНА === */
+function persistConstants() {
+  state.constantsUpdatedAt = Date.now();
+  try {
+    localStorage.setItem('k11_constants', JSON.stringify({ updatedAt: state.constantsUpdatedAt, items: state.constants }));
+  } catch {}
+}
+
+function nextDefaultConstName() {
+  let i = 1;
+  while (state.constants.some((c) => c.name === 'K' + i)) i++;
+  return 'K' + i;
+}
+
+function stripModuleSyntax(code) {
+  return code
+    .replace(/^['"]use strict['"];?\r?\n?/gm, '')
+    .replace(new RegExp('^import\\s+[\\s\\S]*?\\s+from\\s+[\'"][^\'"]+[\'"];?\\r?\\n?', 'gm'), '')
+    .replace(new RegExp('^export\\s+(?=(?:const|let|var|function|async\\s+function|class)\\b)', 'gm'), '')
+    .replace(new RegExp('^export\\s*\\{[\\s\\S]*?\\};?\\r?\\n?', 'gm'), '')
+    .trim();
+}
+
+async function exportSelfWithConstants() {
+  const clone = document.documentElement.cloneNode(true);
+  for (const id of ['keypad', 'manual-tabs', 'manual-body', 'const-body', 'sheet-body', 'status']) {
+    clone.querySelector('#' + id).innerHTML = '';
+  }
+  clone.querySelector('#mem-badge').hidden = true;
+  const sb = clone.querySelector('#stat-badge');
+  sb.hidden = true;
+  sb.innerHTML = '';
+  const exp = clone.querySelector('#expression');
+  const main = clone.querySelector('#main-display');
+  const dec = clone.querySelector('#decimal-hint');
+  exp.innerHTML = '';
+  exp.className = 'expression';
+  exp.removeAttribute('style');
+  main.textContent = '0';
+  main.className = 'main-display';
+  main.removeAttribute('style');
+  dec.textContent = '= 0';
+  dec.className = 'decimal-hint';
+  for (const d of clone.querySelectorAll('dialog[open]')) d.removeAttribute('open');
+
+  const linkEl = clone.querySelector('link[rel="stylesheet"][href="style.css"]');
+  const modEl = clone.querySelector('script[type="module"][src="js/app.js"]');
+  if (linkEl && modEl) {
+    try {
+      const modFiles = ['js/math.js', 'js/format.js', 'js/parser.js', 'js/data.js', 'js/app.js'];
+      const [cssText, ...jsTexts] = await Promise.all(
+        ['style.css', ...modFiles].map((path) => fetch(path).then((r) => {
+          if (!r.ok) throw Error(path);
+          return r.text();
+        }))
+      );
+      const styleEl = clone.ownerDocument.createElement('style');
+      styleEl.textContent = '\n' + cssText.trim() + '\n';
+      linkEl.replaceWith(styleEl);
+
+      const scriptEl = clone.ownerDocument.createElement('script');
+      scriptEl.textContent = "\n'use strict';\n\n" + jsTexts.map(stripModuleSyntax).join('\n\n') + '\n';
+      modEl.replaceWith(scriptEl);
+    } catch {}
+  }
+
+  let dataEl = clone.querySelector('#saved-constants');
+  if (!dataEl) {
+    dataEl = clone.ownerDocument.createElement('script');
+    dataEl.type = 'application/json';
+    dataEl.id = 'saved-constants';
+    clone.querySelector('body').appendChild(dataEl);
+  }
+  dataEl.textContent = JSON.stringify({ updatedAt: state.constantsUpdatedAt, items: state.constants }).replace(/</g, '\\u003c');
+
+  const url = URL.createObjectURL(new Blob(['<!DOCTYPE html>\n' + clone.outerHTML], { type: 'text/html;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'calc-11.html';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function copyText(txt, btn) {
+  const label = btn.dataset.label || btn.textContent;
+  btn.dataset.label = label;
+  clearTimeout(btn._cpTimer);
+  const done = (ok) => {
+    btn.textContent = ok ? 'Скопировано' : 'Не удалось';
+    btn._cpTimer = setTimeout(() => { btn.textContent = label; }, 1400);
+  };
+  const legacy = () => {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    (btn.closest('dialog') || document.body).appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, txt.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch {}
+    ta.remove();
+    return ok;
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => done(true)).catch(() => done(legacy()));
+  } else {
+    done(legacy());
+  }
+}
+
+/* ---- Окно констант K ---- */
+const constDialog = document.getElementById('const-dialog');
+const constBodyEl = document.getElementById('const-body');
+const unpackConst = (c) => cx(
+  frac(BigInt(c.re.num), BigInt(c.re.den), Boolean(c.re.approx)),
+  frac(BigInt(c.im.num), BigInt(c.im.den), Boolean(c.im.approx))
+);
+const packConst = (name, note, z) => ({
+  name,
+  note,
+  re: { num: z.re.num.toString(), den: z.re.den.toString(), approx: z.re.approx },
+  im: { num: z.im.num.toString(), den: z.im.den.toString(), approx: z.im.approx },
+});
+
+const otherBaseView = (z) => (inputBase === 10
+  ? 'В системе 11: ' + formatBase11(z)
+  : 'В системе 10: ' + esc(formatDecimalPlain(z, false).replace(/^[=≈]\s*/, '')));
+
+function renderConstDialog() {
+  const ansHtml = state.lastAns
+    ? '<div class="const-item"><button type="button" class="const-pick" data-ans="1"><div class="const-name">Ans <span class="const-note">— последний результат</span></div><div class="const-val">' + formatBase11(state.lastAns) + '</div></button></div>'
+    : '';
+  let libHtml = '<h3>Готовые константы</h3>';
+  LIB_CONST_LIST.forEach((it, i) => {
+    libHtml += '<div class="const-item"><button type="button" class="const-pick" data-lib="' + i + '"><div class="const-name">' + esc(it.name) + ' <span class="const-note">— ' + esc(it.note) + '</span></div><div class="const-val">' + formatBase11(it.val) + '</div></button></div>';
+  });
+  const listHtml = state.constants.length
+    ? state.constants.map((c, i) => {
+        const z = unpackConst(c);
+        return '<div class="const-item">' +
+          '<button type="button" class="const-pick" data-use="' + i + '">' +
+            '<div class="const-name">' + esc(c.name) + (c.note ? ' <span class="const-note">— ' + esc(c.note) + '</span>' : '') + '</div>' +
+            '<div class="const-val">' + formatBase11(z) + ' <span class="const-note">(' + esc(formatDecimalPlain(z, false).replace(/^[=≈]\s*/, '')) + ')</span></div>' +
+          '</button>' +
+          '<button type="button" class="act-btn danger" data-del="' + i + '" aria-label="Удалить">✕</button>' +
+        '</div>';
+      }).join('')
+    : '<p style="color:var(--sub);margin:0 0 12px">Список пока пуст — добавьте константу ниже, чтобы брать её в расчёт одним касанием.</p>';
+
+  constBodyEl.innerHTML =
+    ansHtml + libHtml + '<h3>Мои константы</h3>' + listHtml +
+    '<div class="card">' +
+      '<div class="row-btns" style="justify-content:space-between;align-items:center;margin:0 0 4px">' +
+        '<strong style="font-size:14px">Добавить константу</strong>' +
+        '<button type="button" class="act-btn" id="c-from-screen">С экрана</button>' +
+      '</div>' +
+      baseToggleHtml('cb') +
+      '<input class="fld" id="c-dec" type="text" placeholder="' + (inputBase === 11 ? '3.1L15A, 1/L или 3+4i' : '6.62607015e-34, 1/137 или 3+4i') + '">' +
+      '<div class="preview-box" id="c-preview" style="color:var(--sub)">Здесь появится 11-ричный вид.</div>' +
+      '<div class="fld-row">' +
+        '<input class="fld" id="c-name" maxlength="16" placeholder="Имя (напр. ' + nextDefaultConstName() + ')">' +
+        '<input class="fld" id="c-note" maxlength="80" placeholder="Описание (необязательно)">' +
+      '</div>' +
+      '<div id="c-err" class="err-text"></div>' +
+      '<div class="row-btns" style="margin:2px 0 0"><button type="button" class="act-btn primary" id="c-save">Сохранить</button></div>' +
+    '</div>' +
+    '<div class="row-btns" style="margin:8px 0 0"><button type="button" class="act-btn" id="export-self">Сохранить файл с константами (calc-11.html)</button></div>';
+
+  for (const b of constBodyEl.querySelectorAll('[data-use]')) {
+    b.onclick = () => {
+      const c = state.constants[Number(b.dataset.use)];
+      const val = unpackConst(c);
+      closeDlg(constDialog);
+      if (state.hasError) state.hasError = false;
+      enterConst(val, esc(c.name), formatPlainExprVal(val, 10), formatPlainExprVal(val, 11));
+    };
+  }
+  for (const b of constBodyEl.querySelectorAll('[data-del]')) {
+    b.onclick = () => {
+      state.constants.splice(Number(b.dataset.del), 1);
+      persistConstants();
+      renderConstDialog();
+    };
+  }
+  for (const b of constBodyEl.querySelectorAll('[data-lib]')) {
+    b.onclick = () => {
+      const it = LIB_CONST_LIST[Number(b.dataset.lib)];
+      closeDlg(constDialog);
+      if (state.hasError) state.hasError = false;
+      enterConst(it.val, esc(it.name), formatPlainExprVal(it.val, 10), formatPlainExprVal(it.val, 11));
+    };
+  }
+  const ansBtn = constBodyEl.querySelector('[data-ans]');
+  if (ansBtn) {
+    ansBtn.onclick = () => {
+      closeDlg(constDialog);
+      if (state.hasError) state.hasError = false;
+      enterConst(state.lastAns, 'Ans', formatPlainExprVal(state.lastAns, 10), formatPlainExprVal(state.lastAns, 11));
+    };
+  }
+
+  const cDec = document.getElementById('c-dec');
+  const cPrev = document.getElementById('c-preview');
+  const cErr = document.getElementById('c-err');
+  let capturedVal = null;
+
+  const updatePreview = () => {
+    cErr.textContent = '';
+    const raw = cDec.value.trim();
+    if (!raw) {
+      cPrev.style.color = 'var(--sub)';
+      cPrev.textContent = inputBase === 10 ? 'Здесь появится 11-ричный вид.' : 'Здесь появится 10-ичный вид.';
+      return;
+    }
+    try {
+      const z = parsePastedExpression(raw, inputBase).value;
+      cPrev.style.color = 'var(--text)';
+      cPrev.innerHTML = otherBaseView(z);
+    } catch (err) {
+      cPrev.style.color = '#e5484d';
+      cPrev.textContent = err.message;
+    }
+  };
+
+  cDec.oninput = () => {
+    capturedVal = null;
+    updatePreview();
+  };
+
+  document.getElementById('c-from-screen').onclick = () => {
+    if (state.hasError) {
+      cErr.textContent = 'Сначала очистите ошибку на экране';
+      return;
+    }
+    const z = getActiveValue();
+    if (!cApprox(z)) {
+      cDec.value = inputBase === 10 ? formatExactComplex10(z) : formatBase11Plain(z);
+      capturedVal = null;
+      updatePreview();
+    } else {
+      cDec.value = (inputBase === 10 ? formatDecimalPlain(z, true).replace(/^[=≈]\s*/, '') : formatBase11Plain(z)).replace(/…/g, '');
+      capturedVal = z;
+      cErr.textContent = '';
+      cPrev.style.color = 'var(--text)';
+      cPrev.innerHTML = 'С экрана (11): ' + formatBase11(z);
+    }
+  };
+
+  document.getElementById('c-save').onclick = () => {
+    const name = document.getElementById('c-name').value.trim() || nextDefaultConstName();
+    const note = document.getElementById('c-note').value.trim();
+    if (state.constants.some((c) => c.name === name)) {
+      cErr.textContent = 'Имя «' + name + '» уже занято — выберите другое';
+      return;
+    }
+    let val = capturedVal;
+    if (!val) {
+      try {
+        val = parsePastedExpression(cDec.value, inputBase).value;
+      } catch (err) {
+        cErr.textContent = err.message;
+        return;
+      }
+    }
+    state.constants.push(packConst(name, note, val));
+    persistConstants();
+    renderConstDialog();
+  };
+
+  document.getElementById('export-self').onclick = exportSelfWithConstants;
+
+  for (const b of [10, 11]) {
+    document.getElementById('cb' + b).onclick = () => {
+      const keep = ['c-name', 'c-note'].map((id) => document.getElementById(id).value);
+      setInputBase(b);
+      renderConstDialog();
+      document.getElementById('c-name').value = keep[0];
+      document.getElementById('c-note').value = keep[1];
+    };
+  }
+}
+
+function openConstDialog() {
+  renderConstDialog();
+  openDlg(constDialog);
+}
+
+/* ---- Окно работы с числом/выражением и выборкой Σ ---- */
+const sheetDialog = document.getElementById('sheet-dialog');
+const sheetTitle = document.getElementById('sheet-title');
+const sheetSub = document.getElementById('sheet-sub');
+const sheetBody = document.getElementById('sheet-body');
+const COPY_ICON = '<span class="copy-ico" title="Копировать — выберите формат справа" aria-label="Копировать" role="img"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V3.9A1.4 1.4 0 0 0 9.1 2.5H3.9A1.4 1.4 0 0 0 2.5 3.9V9.1A1.4 1.4 0 0 0 3.9 10.5H5.5"/></svg></span>';
+
+let inputBase = loadMod('k11_in_base', 2) === 1 ? 10 : 11;
+const setInputBase = (b) => {
+  inputBase = b;
+  try { localStorage.setItem('k11_in_base', b === 10 ? '1' : '0'); } catch {}
+};
+
+const baseToggleHtml = (id) => '<div class="row-btns">' +
+  '<button type="button" class="act-btn ' + (inputBase === 11 ? 'primary' : '') + '" id="' + id + '11">11-ричная (A = 10, L = 6)</button>' +
+  '<button type="button" class="act-btn ' + (inputBase === 10 ? 'primary' : '') + '" id="' + id + '10">10-ичная</button>' +
+  '</div>';
+
+function activeExprPair(f10, f11) {
+  if (state.hist10 && state.hist11) return { e10: state.hist10, e11: state.hist11, isHist: true };
+  if (state.pendingOp && state.leftOp !== null) {
+    const hasRight = (state.isTyping && (state.typed.whole.length > 0 || state.typed.dot)) || state.hasOp || state.hasVal;
+    if (hasRight && state.stack.length === 0) {
+      const a = getActiveValue();
+      return {
+        e10: formatBinaryPlain(leftExprPlain(state.pendingOp, 10), state.pendingOp, curOpPlain(a, 10)),
+        e11: formatBinaryPlain(leftExprPlain(state.pendingOp, 11), state.pendingOp, curOpPlain(a, 11)),
+        isHist: false,
+      };
+    }
+  }
+  if (f10 && f11) return { e10: f10, e11: f11, isHist: false };
+  return null;
+}
+
+function openSheet(mode, focusPaste = false) {
+  if (mode === 'io') {
+    sheetTitle.textContent = 'Число и выражение на экране';
+    sheetSub.textContent = 'Копирование и точная вставка (10 / 11, a+bi, A = 10, L = 6)';
+    const cur = getActiveValue();
+    let p11 = '';
+    let p10Preview = '';
+    let p10Copy = '';
+    let fHtml = '';
+    let f10 = '';
+    let f11 = '';
+    let exprPair = null;
+    let fracStr = '';
+    if (!state.hasError) {
+      p11 = formatBase11Plain(cur);
+      p10Preview = formatDecimalPlain(cur, true).replace(/^[=≈]\s*/, '');
+      p10Copy = p10Preview.replace(/…/g, '');
+      try {
+        const f = factorizeValue(cur);
+        fHtml = formatFactorsHtml(f);
+        f10 = formatFactorsPlain(f, 10);
+        f11 = formatFactorsPlain(f, 11);
+      } catch {}
+      exprPair = activeExprPair(f10, f11);
+      if (isReal(cur) && !cur.re.approx && cur.re.den > 1n) fracStr = cur.re.num + '/' + cur.re.den;
+    }
+    const fracLabel = fracStr.length > 16 ? 'Дробь' : 'Дробь ' + fracStr;
+    const exprLineHtml = (!state.hasError && exprPair && exprPair.e10 !== f10)
+      ? '<p style="font-size:12px;color:var(--sub);word-break:break-all">Выражение: ' + esc(exprPair.e11) + '</p>'
+      : '';
+    const cardBody = state.hasError
+      ? '<p style="color:#e5484d">На экране ошибка — вставьте число или выражение ниже.</p>'
+      : '<p>' + formatBase11(cur) + '</p><p style="font-size:12px;color:var(--sub);word-break:break-all">' + esc(p10Preview) + '</p>' + exprLineHtml + (fHtml ? '<p>= ' + fHtml + '</p>' : '');
+
+    sheetBody.innerHTML =
+      '<div class="card">' + cardBody +
+      '<div class="row-btns copy-row" style="margin-bottom:0">' +
+        COPY_ICON +
+        '<button type="button" class="act-btn" id="cp11"' + (state.hasError ? ' disabled' : '') + '>Число в 11</button>' +
+        '<button type="button" class="act-btn" id="cp10"' + (state.hasError ? ' disabled' : '') + '>Число в 10</button>' +
+        '<button type="button" class="act-btn" id="cpe11"' + (!exprPair ? ' disabled' : '') + '>Выражение в 11</button>' +
+        '<button type="button" class="act-btn" id="cpe10"' + (!exprPair ? ' disabled' : '') + '>Выражение в 10</button>' +
+        (fracStr ? '<button type="button" class="act-btn" id="cpfr" title="' + esc(fracStr) + '">' + esc(fracLabel) + '</button>' : '') +
+      '</div></div>' +
+      '<h3>Вставить число или выражение</h3>' +
+      baseToggleHtml('pb') +
+      '<input class="fld" id="paste-in" type="text" placeholder="' + (inputBase === 10 ? 'Напр.: 6.626e-34, 1/137, 3+4i или 2^2*3^2' : 'Напр.: 3.1L15A, 3+4i или 2^2*3*L') + '">' +
+      '<div id="paste-err" class="err-text"></div>' +
+      '<div class="row-btns"><button type="button" class="act-btn" id="paste-clip">Из буфера</button><button type="button" class="act-btn primary" id="paste-apply">На экран</button></div>';
+
+    document.getElementById('cp10').onclick = (e) => copyText(p10Copy, e.target);
+    document.getElementById('cp11').onclick = (e) => copyText(p11, e.target);
+    if (exprPair) {
+      document.getElementById('cpe10').onclick = (e) => copyText(exprPair.e10, e.target);
+      document.getElementById('cpe11').onclick = (e) => copyText(exprPair.e11, e.target);
+    }
+    const cpfr = document.getElementById('cpfr');
+    if (cpfr) cpfr.onclick = (e) => copyText(fracStr, e.target);
+
+    const pin = document.getElementById('paste-in');
+    const perr = document.getElementById('paste-err');
+    document.getElementById('pb10').onclick = () => {
+      const v = pin.value;
+      setInputBase(10);
+      openSheet('io', true);
+      document.getElementById('paste-in').value = v;
+    };
+    document.getElementById('pb11').onclick = () => {
+      const v = pin.value;
+      setInputBase(11);
+      openSheet('io', true);
+      document.getElementById('paste-in').value = v;
+    };
+    document.getElementById('paste-clip').onclick = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) pin.value = await navigator.clipboard.readText();
+        else pin.focus();
+      } catch {
+        pin.focus();
+        perr.textContent = 'Сделайте долгое нажатие в поле → Вставить';
+      }
+    };
+    const applyPaste = () => {
+      try {
+        const res = parsePastedExpression(pin.value, inputBase);
+        closeDlg(sheetDialog);
+        if (state.hasError) state.hasError = false;
+        if (res.isLiteral) {
+          enterConst(res.value, res.isPi ? 'π' : null, res.isPi ? 'pi' : null, res.isPi ? 'pi' : null);
+        } else {
+          clearExprState();
+          state.stack = [];
+          state.shown = res.value;
+          state.lastAns = res.value;
+          state.isTyping = false;
+          state.histHtml = res.html + ' =';
+          state.hist10 = res.p10;
+          state.hist11 = res.p11;
+          render();
+        }
+      } catch (err) {
+        perr.textContent = err.message;
+      }
+    };
+    document.getElementById('paste-apply').onclick = applyPaste;
+    pin.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyPaste();
+      }
+    };
+    openDlg(sheetDialog);
+    if (focusPaste) pin.focus();
+    return;
+  }
+
+  sheetTitle.textContent = 'Выборка статистики (Σ)';
+  sheetSub.textContent = 'Список чисел, показатели и удаление опечаток';
+  const d = state.statData;
+  const allReal = d.every(isReal);
+  const summary = d.length
+    ? '<div class="card"><p><strong>Чисел:</strong> ' + d.length + ' · <strong>x̄</strong> = ' + formatBase11(statMean(d)) +
+      (allReal ? ' · <strong>med</strong> = ' + formatBase11(statMedian(d)) + '</p><p><strong>σ</strong> = ' + formatBase11(statDev(d, false)) + (d.length >= 2 ? ' · <strong>s</strong> = ' + formatBase11(statDev(d, true)) : '') : '</p><p style="color:var(--sub);font-size:12px">med, σ, s доступны для вещественной выборки') + '</p></div>'
+    : '<div class="card"><p>Список пуст.</p></div>';
+  const items = d.map((z, i) =>
+    '<div class="const-item"><div class="const-meta"><div class="const-val">#' + (i + 1) + ': ' + formatBase11(z) +
+    ' <span class="const-note">(' + esc(formatDecimalPlain(z, false)) + ')</span></div></div>' +
+    '<button type="button" class="act-btn danger" data-sdel="' + i + '">✕</button></div>'
+  ).join('');
+  sheetBody.innerHTML = summary + items + (d.length ? '<div class="row-btns"><button type="button" class="act-btn danger" id="s-clear">Очистить всё (CΣ)</button></div>' : '');
+  for (const b of sheetBody.querySelectorAll('[data-sdel]')) {
+    b.onclick = () => {
+      state.statData.splice(Number(b.dataset.sdel), 1);
+      render();
+      openSheet('stat');
+    };
+  }
+  const sc = document.getElementById('s-clear');
+  if (sc) {
+    sc.onclick = () => {
+      pressStatClear();
+      closeDlg(sheetDialog);
+    };
+  }
+  openDlg(sheetDialog);
+}
+
+/* ---- Встроенный учебник ---- */
+const manualDialog = document.getElementById('manual-dialog');
+const manualTabsEl = document.getElementById('manual-tabs');
+const manualBodyEl = document.getElementById('manual-body');
+let activeTabId = MANUAL_TABS[0].id;
+
+function selectTab(id) {
+  activeTabId = id;
+  for (const b of manualTabsEl.children) b.setAttribute('aria-selected', String(b.dataset.tabId === id));
+  manualBodyEl.innerHTML = (MANUAL_TABS.find((t) => t.id === id) || MANUAL_TABS[0]).render();
+  manualBodyEl.scrollTop = 0;
+}
+
+function buildManual() {
+  for (const tab of MANUAL_TABS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dlg-tab';
+    b.role = 'tab';
+    b.dataset.tabId = tab.id;
+    b.textContent = tab.title;
+    b.onclick = () => selectTab(tab.id);
+    manualTabsEl.appendChild(b);
+  }
+  selectTab(activeTabId);
+}
+
+/* === 7. ДИАЛОГИ, ГОРЯЧИЕ КЛАВИШИ И СТАРТ === */
+const openDlg = (d) => {
+  if (!d.open) (d.showModal ? d.showModal() : d.setAttribute('open', ''));
+};
+const closeDlg = (d) => {
+  if (d.open) (d.close ? d.close() : d.removeAttribute('open'));
+};
+
+const KEY_ACTIONS = {
+  '.': pressDecimalPoint,
+  ',': pressDecimalPoint,
+  a: () => pressDigit(10),
+  A: () => pressDigit(10),
+  l: () => pressDigit(6),
+  L: () => pressDigit(6),
+  Backspace: pressBackspace,
+  Escape: pressClear,
+  Delete: pressClear,
+  '!': un(cFactorial),
+  _: pressNegate,
+  '(': pressLeftBracket,
+  ')': pressRightBracket,
+  p: pressPi,
+  P: pressPi,
+  i: pressImaginary,
+  I: pressImaginary,
+  Enter: pressEquals,
+  '=': pressEquals,
+  '+': op('+'),
+  '-': op('-'),
+  '*': op('*'),
+  '/': op('/'),
+  '^': op('^'),
+};
+
+function handleKeydown(e) {
+  const anyOpen = manualDialog.open || constDialog.open || sheetDialog.open;
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V') && !anyOpen) {
+    e.preventDefault();
+    openSheet('io', true);
+    return;
+  }
+  if (e.key === 'F1' || (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+    e.preventDefault();
+    if (manualDialog.open) {
+      closeDlg(manualDialog);
+    } else {
+      closeDlg(constDialog);
+      closeDlg(sheetDialog);
+      openDlg(manualDialog);
+    }
+    return;
+  }
+  if ((e.key === 'k' || e.key === 'K') && !e.ctrlKey && !e.metaKey && !e.altKey && !anyOpen) {
+    e.preventDefault();
+    openConstDialog();
+    return;
+  }
+  if (anyOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key >= '0' && e.key <= '9') {
+    pressDigit(Number(e.key));
+    return;
+  }
+  const act = KEY_ACTIONS[e.key];
+  if (!act) return;
+  if (e.key === '/' || e.key === 'Enter' || e.key === '=' || e.key === 'Backspace') e.preventDefault();
+  act();
+}
+
+decimalLine.addEventListener('click', cycleDecimalMode);
+cornerIndicator.addEventListener('click', cycleAngleMode);
+statBadge.addEventListener('click', () => openSheet('stat'));
+resultLine.addEventListener('click', () => openSheet('io', false));
+document.getElementById('const-btn').addEventListener('click', openConstDialog);
+document.getElementById('help-btn').addEventListener('click', () => openDlg(manualDialog));
+document.getElementById('const-close').addEventListener('click', () => closeDlg(constDialog));
+document.getElementById('sheet-close').addEventListener('click', () => closeDlg(sheetDialog));
+document.getElementById('manual-close').addEventListener('click', () => closeDlg(manualDialog));
+for (const dlg of [constDialog, sheetDialog, manualDialog]) {
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg) closeDlg(dlg);
+  });
+}
+
+window.addEventListener('resize', render);
+ENG_QUERY.addEventListener('change', updateSecondLabels);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', render);
+window.addEventListener('keydown', handleKeydown);
+
+buildKeypad();
+buildManual();
+updateSecondLabels();
+render();
+</script>
+<script type="application/json" id="saved-constants">{"updatedAt":0,"items":[]}</script>
+</body>
+</html>

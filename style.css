@@ -1,0 +1,930 @@
+/* === 1. Палитра === */
+/* --имя задаёт цвет в :root, var(--имя) подставляет его везде */
+:root {
+  --bg: #ece8ff;
+  --panel: #f8f6ff;
+  --key: #fff;
+  --text: #1c1b2e;
+  --sub: #6d6a8a;
+  --op: #e8e2ff;
+  --op-text: #4b32c9;
+  --line: #e3ddf8;
+  --kl: #fff;
+  --ke: #cfc9ec;
+  --kd: #e2defa;
+  --ks: #b3abdc;
+  --ol: #f6f3ff;
+  --oe: #bfb4ec;
+  --od: #d3cbf6;
+  --os: #9d90df;
+  --ss: #3a26a8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14122d;
+    --panel: #1f1d3b;
+    --key: #23213f;
+    --text: #f2f0ff;
+    --sub: #9c98c4;
+    --op: #34296b;
+    --op-text: #cfc4ff;
+    --line: #312c56;
+    --kl: #2f2c52;
+    --ke: #161430;
+    --kd: #1a1833;
+    --ks: #0c0b1c;
+    --ol: #4a3d8a;
+    --oe: #241c4d;
+    --od: #2a2058;
+    --os: #150f33;
+    --ss: #9a8be0;
+  }
+}
+
+/* === 2. Каркас === */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+}
+
+.calculator {
+  width: 100%;
+  max-width: 440px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding:
+    max(10px, env(safe-area-inset-top, 0px))
+    max(10px, env(safe-area-inset-right, 0px))
+    max(10px, env(safe-area-inset-bottom, 0px))
+    max(10px, env(safe-area-inset-left, 0px));
+}
+
+/* === 3. Дисплей и верхняя панель (угол, M, Σ, K, ?) === */
+.display {
+  flex: 1;
+  min-height: 110px;
+  background: var(--panel);
+  border-radius: 24px;
+  padding: 10px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.display-top {
+  align-self: flex-start;
+  margin-bottom: auto;
+  margin-left: -5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.status,
+.top-pill,
+.decimal-hint,
+.main-display,
+.keypad button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.status,
+.top-pill {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.status {
+  background: transparent;
+  padding: 4px 5px;
+  border-radius: 10px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--op-text);
+}
+
+.status[hidden],
+.mem-badge[hidden] {
+  display: none;
+}
+
+.mem-badge {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--op-text);
+  padding: 4px 2px;
+}
+
+.top-pill {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--op);
+  color: var(--op-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status:active,
+.top-pill:active,
+.decimal-hint:active,
+.main-display:active {
+  opacity: 0.7;
+}
+
+.expression,
+.main-display,
+.decimal-hint {
+  width: 100%;
+  text-align: right;
+  white-space: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.expression::-webkit-scrollbar,
+.main-display::-webkit-scrollbar,
+.decimal-hint::-webkit-scrollbar {
+  display: none;
+}
+
+.expression {
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--sub);
+  min-height: 26px;
+  padding: 2px 0;
+  margin-bottom: 4px;
+}
+
+.expression sub,
+.expression sup {
+  font-size: 0.7em;
+  line-height: 0;
+}
+
+.main-display {
+  font-size: 72px;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 0.16em 0 0.04em;
+  cursor: pointer;
+}
+
+.main-display.is-wrapped,
+.expression.is-wrapped {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.decimal-hint {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--sub);
+  margin-top: 4px;
+  cursor: pointer;
+}
+
+.decimal-hint.is-full {
+  white-space: normal;
+  word-break: break-all;
+  max-height: 4.3em;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.decimal-hint.is-muted {
+  opacity: 0.55;
+  font-size: 12px;
+}
+
+/* === 4. Векторные глифы и мнимая единица === */
+.glyph {
+  height: 0.711em;
+  width: 0.53em;
+  margin: 0 0.02em;
+  vertical-align: baseline;
+  overflow: visible;
+}
+
+.keypad button .glyph {
+  font-size: 1.5em;
+}
+
+.glyph-minus {
+  width: 0.46em;
+}
+
+.glyph-dot {
+  width: 0.24em;
+}
+
+.imag-unit {
+  font-style: italic;
+  font-weight: 600;
+  margin-left: 0.04em;
+}
+
+.repeating-overline {
+  display: inline-block;
+  line-height: 0.9;
+  border-top: 0.06em solid currentColor;
+  padding-top: 0.12em;
+}
+
+.decimal-hint .repeating-overline,
+.dialog-box .repeating-overline {
+  border-top: 1.4px solid currentColor;
+  padding-top: 0.06em;
+}
+
+.scientific-exp {
+  font-size: 0.62em;
+  margin-left: 0.14em;
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.scientific-exp sup {
+  font-size: 0.72em;
+  vertical-align: 0.48em;
+  line-height: 0;
+  margin-left: 0.03em;
+}
+
+/* === 5. Клавиатура (портретная сетка 6×4 с grid-template-areas) === */
+/* .keypad button.key-eng побеждает .keypad button и скрывает инженерные клавиши в портрете */
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-areas:
+    "clear lpar rpar backspace"
+    "shift negate floor div"
+    "d8 d9 d10 mul"
+    "d5 d6 d7 sub"
+    "d2 d3 d4 add"
+    "dot d0 d1 eq";
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+[data-area="clear"] { grid-area: clear; }
+[data-area="lpar"] { grid-area: lpar; }
+[data-area="rpar"] { grid-area: rpar; }
+[data-area="backspace"] { grid-area: backspace; }
+[data-area="shift"] { grid-area: shift; }
+[data-area="negate"] { grid-area: negate; }
+[data-area="floor"] { grid-area: floor; }
+[data-area="div"] { grid-area: div; }
+[data-area="d8"] { grid-area: d8; }
+[data-area="d9"] { grid-area: d9; }
+[data-area="d10"] { grid-area: d10; }
+[data-area="mul"] { grid-area: mul; }
+[data-area="d5"] { grid-area: d5; }
+[data-area="d6"] { grid-area: d6; }
+[data-area="d7"] { grid-area: d7; }
+[data-area="sub"] { grid-area: sub; }
+[data-area="d2"] { grid-area: d2; }
+[data-area="d3"] { grid-area: d3; }
+[data-area="d4"] { grid-area: d4; }
+[data-area="add"] { grid-area: add; }
+[data-area="dot"] { grid-area: dot; }
+[data-area="d0"] { grid-area: d0; }
+[data-area="d1"] { grid-area: d1; }
+[data-area="eq"] { grid-area: eq; }
+
+.keypad button {
+  position: relative;
+  border: 0;
+  border-radius: 20px;
+  height: clamp(50px, 8.4dvh, 66px);
+  font: inherit;
+  font-size: 24px;
+  background: var(--key);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--kl), inset 0 -4px 0 var(--ke);
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+}
+
+.keypad button sub {
+  font-size: 0.65em;
+  line-height: 0;
+  vertical-align: -0.22em;
+}
+
+.keypad button sup {
+  font-size: 0.65em;
+  line-height: 0;
+  vertical-align: 0.4em;
+}
+
+.keypad button:active,
+.keypad button.is-down {
+  background: var(--kd);
+  box-shadow: inset 0 4px 0 var(--ks);
+  padding-top: 3px;
+}
+
+.keypad button.key-op {
+  background: var(--op);
+  color: var(--op-text);
+  box-shadow: inset 0 2px 0 var(--ol), inset 0 -4px 0 var(--oe);
+}
+
+.keypad button.key-op:active,
+.keypad button.key-op.is-down {
+  background: var(--od);
+  box-shadow: inset 0 4px 0 var(--os);
+}
+
+.keypad button.key-shift.is-active,
+.keypad button.key-shift.is-active:active,
+.keypad button.key-shift.is-active.is-down {
+  background: var(--op-text);
+  color: var(--key);
+  box-shadow: inset 0 4px 0 var(--ss);
+  padding-top: 3px;
+}
+
+.keypad button.key-equals {
+  background: #4f6bff;
+  color: #fff;
+  box-shadow: inset 0 2px 0 #8095ff, inset 0 -4px 0 #2d3fb8;
+}
+
+.keypad button.key-equals:active,
+.keypad button.key-equals.is-down {
+  background: #3447c9;
+  box-shadow: inset 0 5px 0 #17236f;
+}
+
+.keypad button[data-area="add"] .key-main,
+.keypad button[data-area="sub"] .key-main,
+.keypad button[data-area="mul"] .key-main,
+.keypad button[data-area="div"]:not(.is-sec) .key-main,
+.keypad button[data-area="dot"] .key-main,
+.keypad button.key-equals .key-main {
+  font-size: 1.45em;
+  line-height: 1;
+}
+
+.keypad button[data-area="negate"]:not(.is-sec) .key-main {
+  font-size: 1.2em;
+  line-height: 1;
+}
+
+.keypad button[data-area="negate"].is-sec .key-main {
+  font-size: 1.1em;
+  line-height: 1;
+}
+
+.keypad button[data-area="lpar"] .key-main,
+.keypad button[data-area="rpar"] .key-main,
+.keypad button[data-area="clear"] .key-main,
+.keypad button[data-area="backspace"] .key-main {
+  font-size: 1.2em;
+  line-height: 1;
+}
+
+/* Три размера подписей: знаки действий 1.45em, знаки ± ( ) C ⌫ 1.2em, слова и формулы 1em */
+.keypad button .key-main {
+  white-space: nowrap;
+}
+
+.key-hint {
+  position: absolute;
+  top: 5px;
+  right: 9px;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.74;
+  pointer-events: none;
+}
+
+.key-hint sub,
+.key-hint sup {
+  font-size: 0.75em;
+}
+
+.keypad button.key-clear {
+  color: #e5484d;
+}
+
+.keypad button.key-eng {
+  display: none;
+}
+
+.keypad button.eng-second .key-hint {
+  display: none;
+}
+
+/* === 6. Адаптивность (низкий портрет, ландшафт 6×4 и 10×4) === */
+@media (orientation: portrait) and (max-height: 560px) {
+  .calculator {
+    gap: 6px;
+  }
+  .display {
+    min-height: 90px;
+    padding: 8px 14px;
+    border-radius: 18px;
+  }
+  .keypad {
+    gap: 6px;
+  }
+  .keypad button {
+    height: clamp(36px, 8.6dvh, 50px);
+    border-radius: 14px;
+    font-size: 20px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 400px) {
+  .calculator {
+    max-width: 960px;
+    gap: 8px;
+    padding:
+      max(8px, env(safe-area-inset-top, 0px))
+      max(12px, env(safe-area-inset-right, 0px))
+      max(8px, env(safe-area-inset-bottom, 0px))
+      max(12px, env(safe-area-inset-left, 0px));
+  }
+  .display {
+    min-height: 92px;
+    padding: 6px 16px 8px;
+    border-radius: 20px;
+  }
+  .expression {
+    font-size: 18px;
+    min-height: 18px;
+    margin-bottom: 2px;
+  }
+  .decimal-hint {
+    margin-top: 2px;
+    font-size: 13px;
+  }
+  .decimal-hint.is-full {
+    max-height: 2.9em;
+  }
+  .key-hint {
+    top: 3px;
+    right: 7px;
+    font-size: 11px;
+  }
+  .keypad {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 7px;
+    grid-template-areas:
+      "shift d8 d9 d10 div clear"
+      "lpar d5 d6 d7 mul backspace"
+      "rpar d2 d3 d4 sub negate"
+      "floor dot d0 d1 add eq";
+  }
+  .keypad button {
+    height: clamp(38px, 12.2dvh, 64px);
+    border-radius: 16px;
+    font-size: clamp(18px, 4.8dvh, 24px);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 400px) and (max-height: 420px) {
+  .display {
+    padding: 6px 14px 8px;
+    border-radius: 18px;
+  }
+  .keypad {
+    gap: 6px;
+  }
+  .keypad button {
+    height: clamp(36px, 12.2dvh, 50px);
+    border-radius: 14px;
+    font-size: clamp(17px, 4.6dvh, 22px);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 400px) and (min-height: 600px) {
+  .keypad button {
+    height: clamp(54px, 10.5dvh, 80px);
+    border-radius: 20px;
+    font-size: 24px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 640px) {
+  .keypad {
+    grid-template-columns: repeat(10, 1fr);
+    grid-template-areas:
+      "mr mplus pi re shift d8 d9 d10 div clear"
+      "sin cos tan modz inv d5 d6 d7 mul backspace"
+      "ln log square sqrt floor d2 d3 d4 sub negate"
+      "stat mean std lpar rpar dot d0 d1 add eq";
+  }
+  .keypad button.key-eng {
+    display: flex;
+    font-size: clamp(16px, 4.3dvh, 21px);
+  }
+  .keypad button.key-eng .key-main {
+    padding-top: 6px;
+  }
+  .key-eng .key-hint {
+    font-size: clamp(11px, 2.8dvh, 13px);
+    top: 3px;
+    right: 6px;
+    opacity: 0.78;
+  }
+  .keypad button.eng-second .key-hint {
+    display: block;
+  }
+  [data-area="re"] { grid-area: re; }
+  [data-area="mr"] { grid-area: mr; }
+  [data-area="mplus"] { grid-area: mplus; }
+  [data-area="pi"] { grid-area: pi; }
+  [data-area="sin"] { grid-area: sin; }
+  [data-area="cos"] { grid-area: cos; }
+  [data-area="tan"] { grid-area: tan; }
+  [data-area="modz"] { grid-area: modz; }
+  [data-area="ln"] { grid-area: ln; }
+  [data-area="log"] { grid-area: log; }
+  [data-area="square"] { grid-area: square; }
+  [data-area="sqrt"] { grid-area: sqrt; }
+  [data-area="stat"] { grid-area: stat; }
+  [data-area="mean"] { grid-area: mean; }
+  [data-area="std"] { grid-area: std; }
+  [data-area="inv"] { grid-area: inv; }
+}
+
+/* === 7. Модальные окна === */
+.dialog-box {
+  border: 0;
+  padding: 0;
+  margin: auto;
+  width: min(600px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  border-radius: 24px;
+  background: var(--panel);
+  color: var(--text);
+  overflow: hidden;
+}
+
+.dialog-box::backdrop {
+  background: rgba(16, 14, 38, 0.56);
+}
+
+.dialog-box[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dlg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.dlg-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.dlg-head p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.dlg-close {
+  border: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 12px;
+  background: var(--op);
+  color: var(--op-text);
+  font-size: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dlg-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.dlg-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.dlg-tab {
+  border: 0;
+  border-radius: 12px;
+  padding: 7px 12px;
+  background: var(--key);
+  color: var(--sub);
+  font: 600 13px/1.2 inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dlg-tab[aria-selected="true"] {
+  background: var(--op-text);
+  color: var(--key);
+}
+
+.dlg-body {
+  padding: 14px 18px 20px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.dlg-body h3 {
+  margin: 14px 0 6px;
+  font-size: 15px;
+  color: var(--op-text);
+}
+
+.dlg-body h3:first-child {
+  margin-top: 0;
+}
+
+.dlg-body p {
+  margin: 0 0 10px;
+}
+
+.dlg-body .card {
+  background: var(--key);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin: 10px 0;
+}
+
+.dlg-body .card p:last-child {
+  margin-bottom: 0;
+}
+
+.digit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.digit-card {
+  background: var(--key);
+  border-radius: 14px;
+  padding: 9px 6px;
+  text-align: center;
+}
+
+.digit-card .g {
+  font-size: 30px;
+  line-height: 1.1;
+  margin-bottom: 3px;
+}
+
+.digit-card .m {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.digit-card .n {
+  font-size: 11px;
+  color: var(--sub);
+  margin-top: 2px;
+}
+
+.dlg-body ul {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+}
+
+.dlg-body li {
+  margin-bottom: 6px;
+}
+
+.dlg-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 10px;
+  font-size: 13px;
+}
+
+.dlg-body th,
+.dlg-body td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.dlg-body th {
+  color: var(--sub);
+  font-weight: 600;
+}
+
+.dlg-body kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--op);
+  color: var(--op-text);
+  font: 600 12px/1.3 inherit;
+}
+
+.formula {
+  background: var(--op);
+  color: var(--op-text);
+  padding: 8px 12px;
+  border-radius: 12px;
+  font: 600 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  margin: 6px 0 10px;
+  overflow-x: auto;
+}
+
+.b11 {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 1.08em;
+  font-weight: 600;
+}
+
+.fld {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 11px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  margin: 4px 0 8px;
+}
+
+.fld-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.preview-box {
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin: 2px 0 8px;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.row-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+
+.copy-row {
+  align-items: center;
+}
+
+.copy-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 2px;
+  color: var(--sub);
+  opacity: 0.85;
+  cursor: default;
+  flex-shrink: 0;
+}
+
+.copy-ico svg {
+  width: 17px;
+  height: 17px;
+}
+
+.act-btn {
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: var(--op);
+  color: var(--op-text);
+  font: 600 13px/1.2 inherit;
+  cursor: pointer;
+}
+
+.act-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.act-btn.primary {
+  background: #4f6bff;
+  color: #fff;
+}
+
+.act-btn.danger {
+  color: #e5484d;
+}
+
+.const-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--key);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.const-pick,
+.const-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.const-pick {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+
+.const-pick:active {
+  opacity: 0.7;
+}
+
+.const-name {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--op-text);
+}
+
+.const-note {
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.const-val {
+  font-size: 13px;
+  margin-top: 3px;
+  word-break: break-all;
+}
+
+.err-text {
+  color: #e5484d;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 4px 0;
+}
